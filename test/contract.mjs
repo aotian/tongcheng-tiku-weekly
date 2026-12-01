@@ -10,7 +10,7 @@
 
 import assert from 'node:assert/strict';
 import {
-  addLesson, applyClassTaskChainCopy, bindCourseToClass, buildExamBody, buildHomeworkBody,
+  listMyCourses, addLesson, applyClassTaskChainCopy, bindCourseToClass, buildExamBody, buildHomeworkBody,
   buildQuestionRefs, buildTaskChain, createChapter, createClass, createCourse, createHomeworkV2,
   createPlan, createTopic, pushGroupTask, saveBindingDraft, saveTaskChainDraft, setCourseStatus,
   changeBindingState, taskChainConflict, previewClassTaskChainCopy, uploadTeacherCourseware,
@@ -68,6 +68,33 @@ check('所有请求都走 /sb 反代，从不直连 supabase.co', async () => {
   for (const call of rest) assert.equal(call.headers.apikey !== undefined, true, 'PostgREST 请求需要 apikey');
   for (const call of calls) assert.equal(call.headers.Authorization, `Bearer ${TOKEN}`);
   assert.ok(!('apikey' in calls.find((c) => c.url.includes('/api/teach/')).headers), '网关接口不带 apikey');
+});
+
+check('课程列表先筛选再截取，显式开启历史草稿', async () => {
+  const original = globalThis.fetch;
+  const rows = [{ id: 'p', status: 'published' }, { id: 'd', status: 'draft' }];
+  try {
+    globalThis.fetch = async url => {
+      const params = new URL(url).searchParams;
+      assert.equal(params.get('order'), 'created_at.desc');
+      assert.equal(params.get('limit'), '100');
+      const filter = params.get('status');
+      assert.ok(filter === null || filter === 'eq.published');
+      return Response.json(rows.filter(row => !filter || filter === 'eq.' + row.status));
+    };
+    assert.deepEqual((await listMyCourses(HOST, TOKEN)).map(row => row.id), ['p']);
+    assert.deepEqual((await listMyCourses(HOST, TOKEN, { includeDrafts: true })).map(row => row.id), ['p', 'd']);
+  } finally { globalThis.fetch = original; }
+});
+
+check('隐藏课程与新建课程互斥，单独隐藏课程显示警告', () => {
+  for (const create of [{ createCourse: true }, { mode: 'new-course' }]) {
+    const plan = compilePlan({ step1: { ...create, courseTitle: '新课', courseStatus: 'draft' } });
+    assert.ok(plan.blocked.some(item => item.id === 'course.status' && item.reason.includes('原地更新')));
+  }
+  const hide = compilePlan({ context: { courseId: 'old' }, step1: { courseStatus: 'draft' } });
+  assert.equal(hide.blocked.length, 0);
+  assert.ok(hide.warnings.some(message => message.includes('此操作会隐藏课程')));
 });
 
 check('courses 创建字段与契约一致', async () => {
@@ -489,7 +516,7 @@ check('预演：教师私有版自动挂到本次新建的课件', () => {
   const plan = compilePlan({
     teacherId: 'u', host: HOST,
     context: { courseId: 'CO', lessonId: 'L' },
-    step2: { student: { fileName: 'a.html', contentType: 'text/html', size: 10 }, teacher: { fileName: 'b.html', size: 100 } },
+    step2: { topicMode: 'create_and_link', student: { fileName: 'a.html', contentType: 'text/html', size: 10 }, teacher: { fileName: 'b.html', size: 100 } },
   });
   const deck = plan.steps.find((step) => step.id === 'courseware.teacher');
   assert.equal(deck.body.topic_id, '@courseware.student.topic');
@@ -610,7 +637,7 @@ check('绑题预演与执行保留上下文和课件依赖，缺课件时拦截'
   assert.ok(missing.blocked.some((s) => s.id === 'binding.save'));
   assert.ok(!missing.steps.some((s) => s.id === 'binding.publish'));
   for (const resourceTopicId of [123, undefined]) {
-    const step2 = resourceTopicId ? {} : { student: { fileName: 'a.html', contentType: 'text/html', size: 10 } };
+    const step2 = resourceTopicId ? {} : { topicMode: 'create_and_link', student: { fileName: 'a.html', contentType: 'text/html', size: 10 } };
     const step3 = { binding: { ...binding, resourceTopicId } };
     const plan = compilePlan({ context, step2, step3 });
     const save = plan.steps.find((s) => s.id === 'binding.save');

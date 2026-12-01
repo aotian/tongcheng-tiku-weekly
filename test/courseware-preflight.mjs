@@ -97,6 +97,7 @@ service.drafts.set(service.draftKey(userId), {
   context: { classId: 'class-1', courseId: 'course-1', lessonId: 'lesson-1' },
   step1: {},
   step2: {
+    coursewareTopicId: 326,
     student: upload(rendered.studentHtml, 'student.html'),
     teacher: upload(rendered.teacherHtml, 'teacher.html'),
   },
@@ -113,6 +114,7 @@ service.drafts.set(service.draftKey(userId), {
   context: { classId: 'class-1', courseId: 'course-1', lessonId: 'lesson-1' },
   step1: {},
   step2: {
+    coursewareTopicId: 326,
     student: upload(rendered.studentHtml.replace('data-learning-only="true"', 'data-learning-only="false"'), 'student.html'),
     teacher: upload(rendered.teacherHtml, 'teacher.html'),
   },

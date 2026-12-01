@@ -165,10 +165,38 @@ try {
     if (href.includes('/topics')) return Response.json([{ id: 326, name: '第 1 课', html_url: 'https://oss.example/student.html' }]);
     return Response.json([]);
   };
+  const replacement = { fileName: 'student.html', contentType: 'text/html', bytes: 'aHRtbA==', size: 4 };
+  await service.putDraftSection('step2', {
+    context: { classId: 'class-replace', courseId: 'course-1', lessonId: LESSON },
+    step2: { student: replacement },
+  });
+  const preview = await service.dryRun('class-replace');
+  const batch = service.runner.get('teacher-link', preview.batch.id);
+  const topicStep = batch.steps.find(step => step.id === 'courseware.student.topic');
+  assert.equal(topicStep.method, 'PATCH');
+  assert.equal(batch.payload.step2.coursewareTopicId, 326);
+  assert.equal(batch.payload.step2.topicMode, 'reuse');
+  assert.ok(!batch.steps.some(step => step.id === 'courseware.lesson.link'));
+  const writes = [];
+  const readBound = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (init.method === 'GET') return readBound(url, init);
+    writes.push([init.method, new URL(url).pathname, new URL(url).searchParams.get('id')]);
+    return Response.json([{ id: 326 }]);
+  };
+  await runStep(topicStep, { ...batch.payload, host: HOST, token: 'token', resolved: { publicUrl: '/updated.html' } });
+  assert.deepEqual(writes, [['PATCH', '/sb/rest/v1/topics', 'eq.326']]);
+
+  globalThis.fetch = async () => Response.json([{ id: LESSON, topic_id: null }]);
+  const unbound = await service.dryRun('class-replace');
+  assert.ok(unbound.batch.blocked.some(item => item.id === 'courseware.student.topic'));
+  assert.ok(!unbound.batch.steps.some(step => step.id === 'courseware.student.topic'));
+  globalThis.fetch = readBound;
   const listed = await service.listOpenCourseDrafts();
-  assert.equal(listed.courseDrafts[0].coursewareTopicId, 326);
-  assert.equal(listed.courseDrafts[0].lessonTitle, '相似压轴 · 第 25 题');
-  assert.equal(listed.courseDrafts[0].html_url, 'https://oss.example/student.html');
+  const mathDraft = listed.courseDrafts.find(draft => draft.classId === 'class-math');
+  assert.equal(mathDraft.coursewareTopicId, 326);
+  assert.equal(mathDraft.lessonTitle, '相似压轴 · 第 25 题');
+  assert.equal(mathDraft.html_url, 'https://oss.example/student.html');
   const lessons = createTools(service).find((tool) => tool.name === 'tiku_weekly_lessons');
   globalThis.fetch = async (url) => {
     const href = String(url);
