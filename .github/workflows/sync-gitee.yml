@@ -23,7 +23,7 @@ jobs:
           node-version: '22'
       - run: node test/contract.mjs
       - run: node test/paper-intake.mjs
-      - run: node --test test/gesp-portability.mjs test/courseware-quick-check.mjs test/updater.mjs test/paper-bank.mjs test/homework-maintenance.mjs
+      - run: node --test test/chat-ref.mjs test/gesp-portability.mjs test/courseware-quick-check.mjs test/updater.mjs test/paper-bank.mjs test/homework-maintenance.mjs
 
   sync-gitee:
     if: github.event_name != 'pull_request'
