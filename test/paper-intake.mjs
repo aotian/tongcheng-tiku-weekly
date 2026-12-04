@@ -718,6 +718,23 @@ try {
     assert.equal(state.createdJobs.length, 1);
   });
 
+  await test('Lesson 86 六题在四个真实叶节点无标准码时通过预检和执行', async () => {
+    const { state, deps } = makeFakeBackend();
+    const ids = Array.from({ length: 4 }, (_, i) => String(202610220004 + i));
+    deps.listImportCoordinates = async () => [];
+    deps.listLeafNodes = async requested => ids.filter(id => requested.includes(id)).map(id => ({ id }));
+    const svc = new PaperIntakeService({ store: new PaperIntakeStore({ rootDir: join(tempRoot, 'book') }), deps });
+    const input = { host: 'https://tiku.test', token: 'tok', userId: 'teacher-1', classId: 'cls-open',
+      className: '新概念英语2 · Lesson 73标准示范班', subject: '英语', studentName: '李华', dueDate: '2026-12-06T12:00:00.000Z' };
+    const questions = Array.from({ length: 6 }, (_, i) => ({ content: 'Exercise ' + i, type: 'blank',
+      correct_option: 'A', score: 1, target_knowledge_id: ids[i % 4] }));
+    const { draft } = await svc.ingest({ ...input, title: 'Lesson 86', questions });
+    assert.equal((await svc.preflight(input, { draftId: draft.id })).ok, true);
+    await svc.executePublish({ ...input, draftId: draft.id });
+    assert.deepEqual(state.writtenDrafts[0].drafts.map(q => [q.target_knowledge_id, q.question_payload.import_coordinate.tag_status]),
+      questions.map(q => [q.target_knowledge_id, 'unmapped']));
+  });
+
   await test('未开通坐标的物理和小学英语预检不拦截，交给后台记 unmapped', async () => {
     const store = new PaperIntakeStore({ rootDir: join(tempRoot, 'unmapped-subjects') });
     const { state, deps } = makeFakeBackend();
