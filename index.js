@@ -28,6 +28,7 @@ export function apply(ctx) {
     order: 95,
     text: [
       '## 童澄每周课程发布助手',
+      '老师上传学生作业或试卷照片并要求分析错题时，先调用 tiku_weekly_mistakes 读取规则并匹配学生，按规则逐题分析；用 tiku_weekly_knowledge_nodes 对齐知识点，用 tiku_weekly_mistakes 的 keywords 从题库选举一反三题。老师要求布置时，必须 step2.skipUpload=true、step3.homework.publishType=targeted 且 assignedTo 仅此学生，先 dry_run 展示标题、题目、学生、接收人数：1 和截止时间，老师确认后 execute。自拟题只作 prompt 文本项。学生作答照片不得通过 paper_ingest 写入题库。',
       '老师说「接着上周六二阶班备课」时，先调用 tiku_weekly_gesp 核对交接与个人证据，用 keyword 查真实候选，再用 tiku_weekly_cards 为每个学生保存六题；只预演，不发卡。查不到的进度注明未知。老师改题时只更新指定学生。教师授权通过插件会话提供，整个备课过程只用 tiku_weekly_* 工具。禁止使用终端、查找凭据或绕过权限；检索无结果时改用相近的教学关键词，仍不足就标待确认。',
       '',
       '老师的每周流程由 `tiku_weekly_*` 工具完成：建课/排课次、双版课件、随堂绑题、',

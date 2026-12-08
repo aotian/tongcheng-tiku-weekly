@@ -1,0 +1,7 @@
+# 学生错题分析与举一反三
+
+调用只读工具 `tiku_weekly_mistakes`，传必填 classId，用 studentName 或优先使用 studentId 匹配班籍。keywords 是知识点关键词数组，knowledgeIds 是节点 ID 字符串数组，limit 为每组题数，默认 6，范围 1–50。工具仅接收这些参数。照片留在当前对话，模型结合 guide 分析。
+
+match.status 为 ambiguous 或 unmatched 时展示 candidates 并请老师确认。matched 后调用 knowledge_nodes 对齐知识点，再检索真题。completedQuestionIds 仅代表可见逐题批改证据，参考 historyStatus 和老师提供的原题排重。INVALID_MISTAKE_ARGS 表示参数错误。教师会话或班级权限错误沿用鉴权工具返回的错误码；请检查登录账号与班级。
+
+老师要求布置时选用 tiku_weekly_draft，它能直接引用已有题并承载单份作业文本，无需上传课件或创建试卷。设置 step2.skipUpload=true，step3.homework.publishType="targeted"，assignedTo 仅含已确认的学生 ID，设置 status="published" 并填写 title 和 dueDate。已有题用 questionId；自拟题用 itemType="prompt"、prompt_md 和 response_kinds=["text"]。清除预演中无关任务。调用 tiku_weekly_dry_run，展示标题、逐题内容、学生、接收人数：1 和截止时间。确认预演只有预期作业且老师明确同意后调用 tiku_weekly_execute。不要使用 paper_ingest 导入学生照片或自拟题。
