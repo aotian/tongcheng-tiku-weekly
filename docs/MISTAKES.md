@@ -19,3 +19,11 @@ match.status 为 ambiguous 或 unmatched 时展示 candidates 并请老师确认
 matched 使用本报告查到的具体知识点。parent 使用查到的非叶章节、节或单元名，并填具体建议 topicProposal。unmatched 只填具体建议，先对本报告用至少两个不同关键词检索（包括无结果的查询）。通过 mistakes 或 knowledge_nodes 追加查询时带原 reportId。通用学科名不能代替具体知识点。
 
 后两种会自动产生待核对项。老师在该项旁选候选节点或「使用建议名称」，先保存选择，再逐项确认并审核全文。选择同步到本题练习的知识点并写入日志，仅影响本机报告。未匹配统计按 unmatched 题数计算。
+
+### 讲评导出与学生档案（0.3.33）
+
+1. 确认班级与学生后取 reportId。教师历史读取复用只读查询 POST /api/teacher/wrong-book，传 student_ids。扩展响应的 data 提供 source_type、source_ref_id、mastered，attemptedQuestionIds 来自学习记录。旧响应显示历史不完整。
+2. 保存报告时提供 title、subject、grade、unit、week 和依据已掌握题写的 praise。逐题必须含完整 stem。填写所问 asked、有证据的 answerKey 和原图像素框 crop（photo 从 1 开始）。几何图的 points 为数学单位坐标，以端点对描述 segments 和垂直关系，以顶点序列描述 polygons；每种情形各给一个 figures 条目。自拟练习附 figure，文字条件充分可标 figureFree。
+3. 在「错题待核对」选择对应序号的原照，按原图像素预览，确认只含必要区域后保存。插件复用 paper_image_upload 的上传实现，保留裁剪 PNG 和永久 HTTPS 地址，整张照片留在浏览器。照片确实缺失时，老师可在核对项备注说明。老师可填寄语，再整份审核。调整裁剪、寄语或分析内容后须重新审核。
+4. 生成 student 或 parent 后打开返回的 htmlPath。文件可离线使用。家长版在有 Chrome 或 Edge 的电脑上同时提供 pngPath，没有可用浏览器或导出失败时返回原因。旧版报告需重新补全题干。
+5. 老师主动选择写入后，调用 tiku_weekly_mistakes_push（reportId），展示服务端预演的错题数、学习记录、候选排除原因及计划到期时间。老师核对后对同一报告调用 confirm=true。只发送错题和题库练习。重复提交沿用原 reportId，按后端幂等回执展示。服务端未部署时保留本地审核稿，待恢复后重新预演。
