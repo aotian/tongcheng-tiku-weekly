@@ -1,4 +1,4 @@
-import {copyFileSync,cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
+import {copyFileSync,readdirSync,cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {join,dirname,resolve} from 'node:path';
 import {homedir} from 'node:os';
 import {fileURLToPath} from 'node:url';
@@ -25,9 +25,11 @@ if(!existsSync(target)){
   try{
     for(const name of ['workbuddy','lib','assets',...(windows?['runtime']:[])])cpSync(join(root,name),join(temp,name),{recursive:true});
     copyFileSync(join(root,'package.json'),join(temp,'package.json'));
+    if(windows && !existsSync(join(temp,'runtime','node.exe'))) throw Error('安装目录缺少运行时：'+JSON.stringify(readdirSync(temp)));
     renameSync(temp,target);
   }finally{rmSync(temp,{force:true,recursive:true});}
 }
+if(!existsSync(command) || !existsSync(entry.args[0])) throw Error('安装未完成：'+JSON.stringify(readdirSync(target)));
 data.mcpServers[key]=entry;
 const now=existsSync(config)?readFileSync(config,'utf8'):null;
 if(now!==original)throw Error('WorkBuddy 配置刚刚更新，请重新运行安装程序。');
