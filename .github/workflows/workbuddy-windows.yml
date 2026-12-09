@@ -1,0 +1,23 @@
+name: WorkBuddy Windows acceptance
+on:
+  push:
+    branches: [feat/workbuddy-windows]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Build and extract teacher package
+        shell: pwsh
+        run: |
+          python workbuddy/build.py teacher.zip
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Expand-Archive teacher.zip -DestinationPath stage
+          Copy-Item workbuddy-tests stage/tests -Recurse
+      - name: Exercise installed Windows runtime, transport and review workflow
+        run: .\stage\runtime\node.exe --test stage/tests/workbuddy.mjs

@@ -1,0 +1,23 @@
+童澄教学助手 · Windows WorkBuddy 版
+由童澄提供 | 基于 v0.3.31 | Windows x64
+
+安装
+1. 在已经安装 WorkBuddy 的 Windows 电脑上，将整个 ZIP 解压到普通文件夹。
+2. 退出 WorkBuddy，双击解压目录里的 Install.cmd。看到“童澄教学助手已安装”后关闭窗口。
+3. 打开 WorkBuddy，在“连接器”里确认 tongcheng-teaching 已启用，开启新对话。
+安装包自带 Node.js，无需管理员权限。程序安装在当前用户的 %LOCALAPPDATA%\Tongcheng\WorkBuddy 下。
+若连接器列表未更新，可在“自定义连接器”中按 stdio 添加。名称填 tongcheng-teaching，命令选择 app-0.3.31\runtime\node.exe，参数仅一项，选择 app-0.3.31\workbuddy\host.mjs 的完整路径。
+
+首次登录
+在 WorkBuddy 对话中输入：“使用童澄教学助手，调用 tongcheng_panel 打开教师面板。”
+在弹出的本机浏览器页输入童澄教师账号和密码。审核面板只在本机开放。工具进程重启后需要重新登录；已保存的草稿按教师账号保留。
+
+分析作业
+上传作业照片，发送：“用童澄教学助手分析这些作业照片。先确认班级和学生，调用 tiku_weekly_mistakes 读取规则。用同一 reportId 检索知识树；只有章节时用 parent，两个不同关键词均找不到合适节点时用 unmatched。逐题验算，给每道错题配练习，保存本机草稿。把报告编号给我，打开教师面板后停下等我审核。”
+照片由 WorkBuddy 当前对话处理。童澄连接器只接收分析后的结构化文本。
+
+审核
+回到教师面板点“刷新草稿”，按报告编号核对全文。在知识点待核对项中选节点或使用建议名称，点击“保存选择”，再逐项确认。最后点击“整份审核通过”。
+审核后可让 WorkBuddy “用刚才的报告编号生成学生版（或家长版）”。没有整份审核时只能查看教师版。
+如 WorkBuddy 重启时报告还未保存，请重新匹配并检索；已保存的报告可在同一账号下继续审核。
+退出：在面板点击“退出登录”。卸载时先退出 WorkBuddy，在连接器中移除 tongcheng-teaching，然后删除安装目录中的 app-0.3.31。drafts 目录保存本机报告，请按学校要求保管。
