@@ -5,3 +5,5 @@
 match.status 为 ambiguous 或 unmatched 时展示 candidates 并请老师确认。matched 后调用 knowledge_nodes 对齐知识点，再检索真题。completedQuestionIds 仅代表可见逐题批改证据，参考 historyStatus 和老师提供的原题排重。INVALID_MISTAKE_ARGS 表示参数错误。教师会话或班级权限错误沿用鉴权工具返回的错误码；请检查登录账号与班级。
 
 老师要求布置时选用 tiku_weekly_draft，它能直接引用已有题并承载单份作业文本，无需上传课件或创建试卷。设置 step2.skipUpload=true，step3.homework.publishType="targeted"，assignedTo 仅含已确认的学生 ID，设置 status="published" 并填写 title 和 dueDate。已有题用 questionId；自拟题用 itemType="prompt"、prompt_md 和 response_kinds=["text"]。清除预演中无关任务。调用 tiku_weekly_dry_run，展示标题、逐题内容、学生、接收人数：1 和截止时间。确认预演只有预期作业且老师明确同意后调用 tiku_weekly_execute。不要使用 paper_ingest 导入学生照片或自拟题。
+
+有照片并提及错题、讲评或分析时，先完成班级与学生确认。匹配工具返回 reportId，save 只接受当前会话中匹配成功的编号，保存到教师本机。record 包含 questions、exercises、pending，字段见工具参数。清晰且无订正填「无订正」，读不清应如实记录。独立验算与红蓝笔冲突写入 conflict 或 pending。由教师核对后修订记录并再次保存。render 凭 reportId 和 audience 读取保存稿；对外只展示 report 正文。教师版保留核对信息，学生版练习答案置后，家长版提供本周安排。
