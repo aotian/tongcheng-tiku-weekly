@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { mistakeGuide } from '../lib/mistakes.js';
@@ -64,14 +64,16 @@ test('只读鉴权、多人和零人确认、本班 ID 匹配、排重和知识�
 });
 
 test('保存门槛、红蓝笔冲突与固定读者模板',async t=>{
-  const {startReport,reportTool}=await import('../lib/mistake-reports.js');
+  const {startReport,reportTool,panelReviews}=await import('../lib/mistake-reports.js');
   const dir=await mkdtemp(join(tmpdir(),'mistake-save-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const service={requireTeacher:async()=>({userId:'test',profile:{username:'private-login'}}),paperIntake:{store:{userDir:()=>dir}}};
-  const reportId=startReport(service,'test');
+  const reportId=startReport(service,'test',['known']);
   const questions=marked.map(q=>({
     number:q.no,verdict:q.status?'对':'错',original:String(q.original ?? '未作答'),correction:q.correction ?? '无订正',
-    answer:String(q.correct ?? '标注旋转中心和下标'),verification:q.reason ?? '比较两三角形，利用旋转前后全等验证',
+    answer:String(q.correct ?? '标注旋转中心和下标'),verification:q.reason ? '核对过程：'+q.reason : '比较两三角形，利用旋转前后全等验证',
+    plainTopic:({'15':'找出重复出现的规律','16':'把零散的图形拼在一起','17':'找到折起来一样长的边','18':'分别算出两种情况下的大小','13(1)':'把图上的点标清楚','13(2)':'图形转动后的位置和大小'})[q.no],
+    studentTip:'先标出已知的量，再检查每一步，你可以做到！',
     topic:q.no==='15'?'周期规律':'几何',...(q.cause?{causes:[q.cause],steps:[q.reason ?? '比较旋转前后的图形'],location:q.reason ?? '混淆了两个三角形'}:{}),
   }));
   const record={questions,exercises:[],pending:[]};
@@ -79,6 +81,18 @@ test('保存门槛、红蓝笔冲突与固定读者模板',async t=>{
   const render=async audience=>(await reportTool(service,'render',{reportId,audience})).report;
   await assert.rejects(save(),{code:'举一反三不足'});
   record.exercises=['求矩形面积','变式计算'].map(prompt=>({topic:'几何',prompt,answer:'60',source:'自拟'}));
+  questions[0].teacherConfirmation='确认';
+  await assert.rejects(save(),{code:'确认仅限面板'});
+  delete questions[0].teacherConfirmation;
+  const valid=questions[0].verification;
+  questions[0].verification='略';
+  await assert.rejects(save(),{code:'验算不足'});
+  questions[0].verification=valid;
+  record.exercises[0].source='题库';record.exercises[0].questionId='fake';
+  await assert.rejects(save(),{code:'题库候选无效'});
+  record.exercises[0].questionId='known';
+  questions[3].correction='9或3';
+  assert.equal((await save()).pendingCount,0);
   record.questions[3].answer='7';record.questions[3].correction='3或9';
   await save();
   for(const audience of ['student','parent'])await assert.rejects(render(audience),{code:'待老师核对'});
@@ -86,8 +100,15 @@ test('保存门槛、红蓝笔冲突与固定读者模板',async t=>{
   record.questions[3].answer='3或9';
   record.questions[3].verification+=' aotian admin tiku_weekly_mistakes private-login';
   await save();
+  await assert.rejects(render('parent'),{code:'待老师核对'});
+  const [item]=await panelReviews(service);
+  await panelReviews(service,{...item,note:'已重新核对两种情况'});
   for(const audience of ['teacher','student','parent']){
     const output=await render(audience);
+    const snapshot=new URL('./snapshots/mistakes-'+audience+'.txt',import.meta.url);
+    assert.equal(output+'\n',(await readFile(snapshot,'utf8')).replace(/\r\n/g,'\n'));
+    if(audience==='parent')assert.doesNotMatch(output,/第[0-9]+题/);
+    if(audience==='student')assert.ok(output.includes(questions[3].studentTip));
     assert.doesNotMatch(output,/aotian|admin|tiku_weekly_|private-login/);
     if(audience==='student')assert.ok(output.indexOf('练习答案')>output.indexOf('变式计算'));
     if(audience==='parent')assert.doesNotMatch(output,/验算|△|全等/);
