@@ -60,6 +60,8 @@ test('只读鉴权、多人和零人确认、本班 ID 匹配、排重和知识�
   assert.deepEqual(r.completedQuestionIds,['used']);
   assert.deepEqual(r.topics.map(t=>t.questions.map(q=>q.questionId)),[['new'],['new']]);
   assert.deepEqual(calls,['bank_search','bank_search']);
+  assert.equal((await tool.execute({classId:'c',studentId:'a',reportId:r.reportId,keywords:['对称']})).reportId,r.reportId);
+  assert.equal((await tool.execute({classId:'c',studentId:'b',reportId:r.reportId})).error.code,'报告编号无效');
   assert.ok(seen.every(([method,path])=>method==='GET' && /\/(homework_ai_suggestions|knowledge_tree)$/.test(path)));
 });
 
@@ -81,14 +83,14 @@ test('保存门槛、红蓝笔冲突与固定读者模板',async t=>{
   const questions=marked.map((q,i)=>({
     number:q.no,verdict:i?'错':'对',original:String(q.original ?? '样例未提供原答全文'),correction:q.correction ?? '无订正',
     answer:String(q.correct ?? '标出中心C并规范标注对应点下标'),verification:details[i][2],
-    plainTopic:details[i][1],topic:details[i][0],...(q.cause?{causes:[q.cause],steps:[q.reason ?? '先确定旋转中心O，依据全等关系比较对应面积。',details[i][2]],location:details[i][3],studentTip:details[i][4]}:{}),
+    plainTopic:details[i][1],topic:details[i][0],...(q.cause?{causes:[q.cause],steps:[q.reason ?? '旋转中心是C，O是A1C与BB1的交点。A1C垂直平分BB1，故S△A1B1C=S△A1BC。',details[i][2]],location:details[i][3],studentTip:details[i][4]}:{}),
   }));
   const pairs=[
-    ['两块阴影经中心对称拼成八乘五的长方形，求阴影总面积。','40平方单位'],['两块等面积纸片拼成长十二宽六的矩形，每块面积是多少？','36平方单位'],
-    ['沿折痕翻折后点A与点B重合，折痕上一点P到A距离七厘米，求PB。','7厘米'],['翻折使点A落在B上，折痕上点P满足PA=2x+1，PB=11，求x。','5'],
-    ['三角形的高为四厘米，底可能为三或七厘米，分别求面积。','6或14平方厘米'],['三角形面积为十二平方厘米，底是三或六厘米，分别求对应的高。','8或4厘米'],
-    ['点A在中心O正东方两厘米，把A绕O逆时针旋转九十度，请画图并标出像点。','标出O，在O正北两厘米处标A₁。'],['点B在中心C正北三厘米，绕C顺时针旋转九十度，写出并标记像点位置。','在C正东三厘米处标B₁，并保留中心C。'],
-    ['三角形绕点O旋转后与原图形全等，原面积为十八平方厘米，求像的面积并说明理由。','18平方厘米，旋转保持面积。'],['三角形与其旋转后的像互不重叠，两个图形的总面积为三十平方厘米，求原面积。','15平方厘米，两个图形全等且面积相等。'],
+    ['两块阴影经中心对称拼成8×5的长方形，求阴影总面积。','40平方单位'],['两块等面积纸片拼成长12宽6的矩形，每块面积是多少？','36平方单位'],
+    ['折叠使A与B重合，D在折痕上。AD比AB短2厘米，△ABD周长23厘米，列方程求AB。','设AB=x，由DA=DB得x+2(x−2)=23，解得9厘米。'],['D在把A翻到B的折痕上，AD比AB短4厘米，△ABD周长28厘米，列方程求AB。','设AB=x，由DA=DB得x+2(x−4)=28，解得12厘米。'],
+    ['点A(2,0)绕原点顺或逆时针转90°，像点与(0,3)、(4,3)组成三角形，分别求面积。','像点为(0,−2)或(0,2)，底4，高分别为5或1，面积10或2。'],['点A(3,0)绕原点顺或逆时针转90°，像点与(0,1)、(6,1)组成三角形，分别求面积。','像点为(0,−3)或(0,3)，底6，高分别为4或2，面积12或6。'],
+    ['点A在中心O正东方2厘米，把A绕O逆时针旋转90°，请画图并标出像点。','标出O，在O正北2厘米处标A₁。'],['点B在中心C正北3厘米，绕C顺时针旋转90°，写出并标记像点位置。','在C正东3厘米处标B₁，并保留中心C。'],
+    ['三角形绕点O旋转后与原图形全等，原面积为18平方厘米，求像的面积并说明理由。','18平方厘米，旋转保持面积。'],['三角形与其旋转后的像互不重叠，两个图形的总面积为30平方厘米，求原面积。','15平方厘米，两个图形全等且面积相等。'],
   ];
   const exercises=pairs.map(([prompt,answer],i)=>{const q=questions[1+Math.floor(i/2)];return {topic:q.topic,forQuestion:q.number,prompt,answer,source:'自拟'};});
   const record={questions,exercises:exercises.slice(0,2),pending:[]};
@@ -149,4 +151,43 @@ test('保存门槛、红蓝笔冲突与固定读者模板',async t=>{
   delete questions[0].verification;
   await assert.rejects(save(),{code:'缺少字段'});
   await assert.rejects(reportTool(service,'save',{reportId:'12345678-0000-4000-8000-123456789abc',record}),{code:'请先匹配学生'});
+});
+
+test('章节与未匹配建议经过检索、老师选择和整份审核', async t=>{
+  const {startReport,rememberTopics,reportTool,panelReviews}=await import('../lib/mistake-reports.js');
+  const dir=await mkdtemp(join(tmpdir(),'topic-review-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const service={requireTeacher:async()=>({userId:'teacher'}),paperIntake:{store:{userDir:()=>dir}}};
+  const reportId=startReport(service,'teacher',[],[{name:'图形的运动',type:'chapter'},{name:'旋转后的位置',isLeaf:true}],['旋转']);
+  const base={verdict:'对',original:'2',correction:'无订正',answer:'2',verification:'代入给定条件再次计算得到2。',plainTopic:'转动后找到位置'};
+  const questions=[
+    {...base,number:'1',topicStatus:'parent',topic:'图形的运动',topicProposal:'旋转后的点位'},
+    ...['2','3'].map(number=>({...base,number,topicStatus:'unmatched',topicProposal:'折叠后的面积'}))
+  ];
+  Object.assign(questions[0],{verdict:'错',causes:['计算错误'],location:'把方向看反',steps:['顺时针转动后检查位置'],studentTip:'可以先标记方向再画点。'});
+  const exercises=['请画出点向右旋转后的落点','请标记图形逆向旋转后的顶点'].map(prompt=>({prompt,answer:'图示',topic:questions[0].topicProposal,forQuestion:'1',source:'自拟'}));
+  const save=()=>reportTool(service,'save',{reportId,record:{questions,exercises,pending:[]}});
+  const render=async audience=>(await reportTool(service,'render',{reportId,audience})).report;
+  rememberTopics(service,'teacher',reportId,[],[' 旋转 ']);
+  await assert.rejects(save(),{code:'TOPIC_NOT_SEARCHED'});
+  rememberTopics(service,'teacher',reportId,[],['折叠']);
+  questions[2].topicProposal='几何';
+  await assert.rejects(save(),{code:'知识点无效'});
+  questions[2].topicProposal='折叠后的面积';
+  assert.equal((await save()).pendingCount,3);
+  assert.match(await render('teacher'),/^知识点匹配偏少，请核对检索关键词/);
+  let [panel]=await panelReviews(service);
+  assert.match(panel.pending[0],/待细化/);
+  assert.match(panel.pending[1],/未在知识树中找到/);
+  await assert.rejects(panelReviews(service,{...panel,item:panel.pending[0]}),{code:'待选择知识点'});
+  for(const item of panel.pending){
+    const choice=item.includes('待细化')?'旋转后的位置':panel.topicChoices[item].proposal;
+    [panel]=await panelReviews(service,{...panel,item,choice});
+    await assert.rejects(render('student'),{code:'待老师核对'});
+    [panel]=await panelReviews(service,{...panel,item});
+  }
+  await panelReviews(service,{...panel,approve:true});
+  assert.match(await render('teacher'),/老师选择　旋转后的位置/);
+  assert.match(await render('student'),/第1题　旋转后的位置/);
+  assert.doesNotMatch(await render('parent'),/待细化|未在知识树中找到/);
 });
