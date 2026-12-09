@@ -68,19 +68,40 @@ test('保存门槛、红蓝笔冲突与固定读者模板',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'mistake-save-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const service={requireTeacher:async()=>({userId:'test',profile:{username:'private-login'}}),paperIntake:{store:{userDir:()=>dir}}};
-  const reportId=startReport(service,'test',['known']);
-  const questions=marked.map(q=>({
-    number:q.no,verdict:q.status?'对':'错',original:String(q.original ?? '未作答'),correction:q.correction ?? '无订正',
-    answer:String(q.correct ?? '标注旋转中心和下标'),verification:q.reason ? '核对过程：'+q.reason : '比较两三角形，利用旋转前后全等验证',
-    plainTopic:({'15':'找出重复出现的规律','16':'把零散的图形拼在一起','17':'找到折起来一样长的边','18':'分别算出两种情况下的大小','13(1)':'把图上的点标清楚','13(2)':'图形转动后的位置和大小'})[q.no],
-    studentTip:'先标出已知的量，再检查每一步，你可以做到！',
-    topic:q.no==='15'?'周期规律':'几何',...(q.cause?{causes:[q.cause],steps:[q.reason ?? '比较旋转前后的图形'],location:q.reason ?? '混淆了两个三角形'}:{}),
+  const details=[
+    ['周期规律','找出重复出现的规律','2025=8×253+1，落点与第一次相同，为I。'],
+    ['中心对称与面积转化','拼图后求面积','中心对称不改变面积，拼合后10×6=60。','没有把两块阴影拼到一起','试着把一块转半圈，看看边能否正好接上。'],
+    ['折叠中的线段相等','找到折起来一样长的边','代入AB=8，8+2×(8−3)=18，满足周长条件。','把未知边直接取成6，遗漏DA=DB','先给重合的两条边画上相同的记号吧。'],
+    ['分类讨论与三角形面积','分别算出两种情况的面积','在DC上的情形，底2乘对应高3再除以2等于3；另一情形的9保留。','第一种情形把面积写成6，分类本身正确','两种情况分行写，算面积时记得除以二。'],
+    ['旋转作图','把图上的点标清楚','逐个检查旋转中心的字母和对应顶点的下标。','旋转中心漏标C，对应顶点下标不规范','完成图形后，可以按顺序读一遍点名。'],
+    ['旋转与全等三角形','图形转动后的位置和面积','由旋转前后全等对应面积相等，按题给面积关系核对结果为3a/2。','订正把O写成C，混淆△ABC与△A1BC，缺少全等依据','先把要比较的两个三角形圈出来，再写依据。'],
+  ];
+  const nodes=details.map(([name])=>({name,isLeaf:true}));
+  const reportId=startReport(service,'test',['known'],nodes);
+  const questions=marked.map((q,i)=>({
+    number:q.no,verdict:i?'错':'对',original:String(q.original ?? '样例未提供原答全文'),correction:q.correction ?? '无订正',
+    answer:String(q.correct ?? '标出中心C并规范标注对应点下标'),verification:details[i][2],
+    plainTopic:details[i][1],topic:details[i][0],...(q.cause?{causes:[q.cause],steps:[q.reason ?? '先确定旋转中心O，依据全等关系比较对应面积。',details[i][2]],location:details[i][3],studentTip:details[i][4]}:{}),
   }));
-  const record={questions,exercises:[],pending:[]};
+  const pairs=[
+    ['两块阴影经中心对称拼成八乘五的长方形，求阴影总面积。','40平方单位'],['两块等面积纸片拼成长十二宽六的矩形，每块面积是多少？','36平方单位'],
+    ['沿折痕翻折后点A与点B重合，折痕上一点P到A距离七厘米，求PB。','7厘米'],['翻折使点A落在B上，折痕上点P满足PA=2x+1，PB=11，求x。','5'],
+    ['三角形的高为四厘米，底可能为三或七厘米，分别求面积。','6或14平方厘米'],['三角形面积为十二平方厘米，底是三或六厘米，分别求对应的高。','8或4厘米'],
+    ['点A在中心O正东方两厘米，把A绕O逆时针旋转九十度，请画图并标出像点。','标出O，在O正北两厘米处标A₁。'],['点B在中心C正北三厘米，绕C顺时针旋转九十度，写出并标记像点位置。','在C正东三厘米处标B₁，并保留中心C。'],
+    ['三角形绕点O旋转后与原图形全等，原面积为十八平方厘米，求像的面积并说明理由。','18平方厘米，旋转保持面积。'],['三角形与其旋转后的像互不重叠，两个图形的总面积为三十平方厘米，求原面积。','15平方厘米，两个图形全等且面积相等。'],
+  ];
+  const exercises=pairs.map(([prompt,answer],i)=>{const q=questions[1+Math.floor(i/2)];return {topic:q.topic,forQuestion:q.number,prompt,answer,source:'自拟'};});
+  const record={questions,exercises:exercises.slice(0,2),pending:[]};
   const save=()=>reportTool(service,'save',{reportId,record});
   const render=async audience=>(await reportTool(service,'render',{reportId,audience})).report;
   await assert.rejects(save(),{code:'举一反三不足'});
-  record.exercises=['求矩形面积','变式计算'].map(prompt=>({topic:'几何',prompt,answer:'60',source:'自拟'}));
+  record.exercises=exercises;
+  const topic=questions[1].topic;
+  questions[1].topic='几何';
+  await assert.rejects(save(),{code:'知识点无效'});questions[1].topic=topic;
+  const tip=questions[1].studentTip;
+  questions[1].studentTip=questions[2].studentTip;
+  await assert.rejects(save(),{code:'提醒语重复'});questions[1].studentTip=tip;
   questions[0].teacherConfirmation='确认';
   await assert.rejects(save(),{code:'确认仅限面板'});
   delete questions[0].teacherConfirmation;
@@ -91,6 +112,7 @@ test('保存门槛、红蓝笔冲突与固定读者模板',async t=>{
   record.exercises[0].source='题库';record.exercises[0].questionId='fake';
   await assert.rejects(save(),{code:'题库候选无效'});
   record.exercises[0].questionId='known';
+  delete record.exercises[0].questionId;record.exercises[0].source='自拟';
   questions[3].correction='9或3';
   assert.equal((await save()).pendingCount,0);
   record.questions[3].answer='7';record.questions[3].correction='3或9';
@@ -102,17 +124,28 @@ test('保存门槛、红蓝笔冲突与固定读者模板',async t=>{
   await save();
   await assert.rejects(render('parent'),{code:'待老师核对'});
   const [item]=await panelReviews(service);
-  await panelReviews(service,{...item,note:'已重新核对两种情况'});
+  await assert.rejects(panelReviews(service,{...item,approve:true}),{code:'待老师核对'});
+  await panelReviews(service,{...item,item:item.pending[0],note:'已重新核对两种情况'});
+  await assert.rejects(render('student'),{code:'待整份审核'});
+  const [ready]=await panelReviews(service);
+  await panelReviews(service,{...ready,approve:true});
+  const fresh=startReport(service,'test',['known'],nodes);
+  await reportTool(service,'save',{reportId:fresh,record});
+  await assert.rejects(reportTool(service,'render',{reportId:fresh,audience:'parent'}),{code:'待整份审核'});
   for(const audience of ['teacher','student','parent']){
     const output=await render(audience);
     const snapshot=new URL('./snapshots/mistakes-'+audience+'.txt',import.meta.url);
-    assert.equal(output+'\n',(await readFile(snapshot,'utf8')).replace(/\r\n/g,'\n'));
+    const stable=output.replaceAll(reportId,'[报告号]').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g,'[时间]');
+    assert.equal(stable+'\n',(await readFile(snapshot,'utf8')).replace(/\r\n/g,'\n'));
     if(audience==='parent')assert.doesNotMatch(output,/第[0-9]+题/);
     if(audience==='student')assert.ok(output.includes(questions[3].studentTip));
     assert.doesNotMatch(output,/aotian|admin|tiku_weekly_|private-login/);
-    if(audience==='student')assert.ok(output.indexOf('练习答案')>output.indexOf('变式计算'));
+    if(audience==='student')assert.ok(output.indexOf('练习答案')>output.indexOf(exercises[9].prompt));
     if(audience==='parent')assert.doesNotMatch(output,/验算|△|全等/);
   }
+  questions[2].studentTip+='继续加油！';
+  await save();
+  await assert.rejects(render('parent'),{code:'待老师核对'});
   delete questions[0].verification;
   await assert.rejects(save(),{code:'缺少字段'});
   await assert.rejects(reportTool(service,'save',{reportId:'12345678-0000-4000-8000-123456789abc',record}),{code:'请先匹配学生'});
