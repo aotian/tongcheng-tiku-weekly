@@ -15,6 +15,11 @@ const marked = [
   {no:'13(2)', correct:'3a/2', original:'思路中断', correction:'点O误写成点C，混淆S△ABC和S△A1BC，缺少旋转前后图形全等的依据', cause:'思路中断'},
 ];
 
+test('随包规则不会要求把未匹配的知识点标为待确认', async ()=>{
+  const guide=await readFile(new URL('../assets/mistakes/SKILL.md',import.meta.url),'utf8');
+  assert.doesNotMatch(guide,/(?:标(?:记|注)?|填写?|写|设)(?:为|成|作)?\s*[「『“"'‘`]?\s*待确认/u);
+});
+
 test('随包与本机规则及六题分析口径', async t=>{
   const root=await mkdtemp(join(tmpdir(),'mistakes-'));
   t.after(()=>rm(root,{recursive:true,force:true}));
