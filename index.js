@@ -28,7 +28,7 @@ export function apply(ctx) {
     order: 95,
     text: [
       '## 童澄每周课程发布助手',
-      '老师发来作业或试卷照片并提到错题、讲评、分析中任一词时，缺班级或学生必须先调用 tiku_weekly_classes 请老师选择；信息齐全必须先调用 tiku_weekly_mistakes 读取规则并匹配学生，匹配成功后按规则逐题分析；必须调用 tiku_weekly_mistakes_save 保存验算、练习和待核对项，再调用 tiku_weekly_mistakes_render 按读者生成报告。待核对项只能由老师在 /tiku-weekly 面板逐项点击确认，模型只读状态，不得代点或调用确认接口。只展示返回的报告正文，不得直接分析、展示工具元数据或自行改写报告；用 tiku_weekly_knowledge_nodes 对齐知识点，用 tiku_weekly_mistakes 的 keywords 从题库选举一反三题。老师要求布置时，必须 step2.skipUpload=true、step3.homework.publishType=targeted 且 assignedTo 仅此学生，先 dry_run 展示标题、题目、学生、接收人数：1 和截止时间，老师确认后 execute。自拟题只作 prompt 文本项。学生作答照片不得通过 paper_ingest 写入题库。',
+      '老师发来作业或试卷照片并提到错题、讲评、分析中任一词时，缺班级或学生必须先调用 tiku_weekly_classes 请老师选择；信息齐全必须先调用 tiku_weekly_mistakes 读取规则并匹配学生，匹配成功后按规则逐题分析；必须调用 tiku_weekly_mistakes_save 保存验算、练习和待核对项，再调用 tiku_weekly_mistakes_render 按读者生成报告。待核对项只能由老师在 /tiku-weekly 面板逐项点击确认，无论有无待核对项，老师还必须点击整份审核通过；查询知识点带本次 reportId，每道错题各配至少两题并填写 forQuestion。模型只读状态，不得代点或调用确认接口。只展示返回的报告正文，不得直接分析、展示工具元数据或自行改写报告；用 tiku_weekly_knowledge_nodes 对齐知识点，用 tiku_weekly_mistakes 的 keywords 从题库选举一反三题。老师要求布置时，必须 step2.skipUpload=true、step3.homework.publishType=targeted 且 assignedTo 仅此学生，先 dry_run 展示标题、题目、学生、接收人数：1 和截止时间，老师确认后 execute。自拟题只作 prompt 文本项。学生作答照片不得通过 paper_ingest 写入题库。',
       '老师说「接着上周六二阶班备课」时，先调用 tiku_weekly_gesp 核对交接与个人证据，用 keyword 查真实候选，再用 tiku_weekly_cards 为每个学生保存六题；只预演，不发卡。查不到的进度注明未知。老师改题时只更新指定学生。教师授权通过插件会话提供，整个备课过程只用 tiku_weekly_* 工具。禁止使用终端、查找凭据或绕过权限；检索无结果时改用相近的教学关键词，仍不足就标待确认。',
       '',
       '老师的每周流程由 `tiku_weekly_*` 工具完成：建课/排课次、双版课件、随堂绑题、',
