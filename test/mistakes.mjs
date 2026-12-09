@@ -62,3 +62,37 @@ test('只读鉴权、多人和零人确认、本班 ID 匹配、排重和知识�
   assert.deepEqual(calls,['bank_search','bank_search']);
   assert.ok(seen.every(([method,path])=>method==='GET' && /\/(homework_ai_suggestions|knowledge_tree)$/.test(path)));
 });
+
+test('保存门槛、红蓝笔冲突与固定读者模板',async t=>{
+  const {startReport,reportTool}=await import('../lib/mistake-reports.js');
+  const dir=await mkdtemp(join(tmpdir(),'mistake-save-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const service={requireTeacher:async()=>({userId:'test',profile:{username:'private-login'}}),paperIntake:{store:{userDir:()=>dir}}};
+  const reportId=startReport(service,'test');
+  const questions=marked.map(q=>({
+    number:q.no,verdict:q.status?'对':'错',original:String(q.original ?? '未作答'),correction:q.correction ?? '无订正',
+    answer:String(q.correct ?? '标注旋转中心和下标'),verification:q.reason ?? '比较两三角形，利用旋转前后全等验证',
+    topic:q.no==='15'?'周期规律':'几何',...(q.cause?{causes:[q.cause],steps:[q.reason ?? '比较旋转前后的图形'],location:q.reason ?? '混淆了两个三角形'}:{}),
+  }));
+  const record={questions,exercises:[],pending:[]};
+  const save=()=>reportTool(service,'save',{reportId,record});
+  const render=async audience=>(await reportTool(service,'render',{reportId,audience})).report;
+  await assert.rejects(save(),{code:'举一反三不足'});
+  record.exercises=['求矩形面积','变式计算'].map(prompt=>({topic:'几何',prompt,answer:'60',source:'自拟'}));
+  record.questions[3].answer='7';record.questions[3].correction='3或9';
+  await save();
+  for(const audience of ['student','parent'])await assert.rejects(render(audience),{code:'待老师核对'});
+  assert.match(await render('teacher'),/订正与验算答案不一致/);
+  record.questions[3].answer='3或9';
+  record.questions[3].verification+=' aotian admin tiku_weekly_mistakes private-login';
+  await save();
+  for(const audience of ['teacher','student','parent']){
+    const output=await render(audience);
+    assert.doesNotMatch(output,/aotian|admin|tiku_weekly_|private-login/);
+    if(audience==='student')assert.ok(output.indexOf('练习答案')>output.indexOf('变式计算'));
+    if(audience==='parent')assert.doesNotMatch(output,/验算|△|全等/);
+  }
+  delete questions[0].verification;
+  await assert.rejects(save(),{code:'缺少字段'});
+  await assert.rejects(reportTool(service,'save',{reportId:'12345678-0000-4000-8000-123456789abc',record}),{code:'请先匹配学生'});
+});
