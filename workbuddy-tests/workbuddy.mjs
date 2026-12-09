@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn,execFileSync} from 'node:child_process';
-import {mkdtemp,readFile,rm,writeFile,mkdir} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile,mkdir,stat,readdir} from 'node:fs/promises';
 import {createInterface} from 'node:readline';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -18,6 +18,11 @@ test('installed MCP: teacher login, search, save, review and render', {timeout:3
   const config=JSON.parse(await readFile(join(tmp,'.workbuddy','mcp.json')));
   assert.equal(config.mcpServers.existing.disabled,true);
   const {command,args}=config.mcpServers['tongcheng-teaching'];
+  if(process.platform==='win32'){
+    console.log('Installed runtime entries',await readdir(join(args[0],'..','..','runtime')));
+    assert.ok((await stat(command)).size>1000000);
+    assert.match(execFileSync(command,['--version'],{env,encoding:'utf8'}),/^v22/);
+  }
   const child=spawn(command,['--import',new URL('workbuddy-fixture.mjs',import.meta.url).href,...args],{env,stdio:['pipe','pipe','inherit']});
   t.after(()=>child.kill());
   const lines=createInterface({input:child.stdout})[Symbol.asyncIterator]();
