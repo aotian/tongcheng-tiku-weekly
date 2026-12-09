@@ -263,3 +263,27 @@ test('整份审核、原图裁剪及寄语、档案只读预演、两类图片�
   await push(true);assert.equal((await push(true)).idempotent,true);
   assert.match((await reportTool(service,'render',{reportId,audience:'teacher'})).report,/档案写入时间/);
 });
+
+test('长图左右保留同等页边距，标题条不被桌面最小视口裁切',{skip:!process.env.TC_TEST_REVIEW_SCREENSHOT},async t=>{
+  const {parentPng}=await import('../lib/mistake-feedback.js');
+  const {inflateSync}=await import('node:zlib');
+  const {fileURLToPath}=await import('node:url');
+  const dir=await mkdtemp(join(tmpdir(),'tc-layout-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+  const {pngPath}=await parentPng(fileURLToPath(new URL('./snapshots/mistakes-parent.html',import.meta.url)),join(dir,'parent.png'));
+  const png=await readFile(pngPath),width=png.readUInt32BE(16);
+  assert.equal(width,390);assert.ok(png.readUInt32BE(20)>900);
+  const channels=({2:3,6:4})[png[25]],stride=width*channels,parts=[];
+  for(let i=8;i<png.length;){const len=png.readUInt32BE(i);if(png.toString('ascii',i+4,i+8)==='IDAT')parts.push(png.subarray(i+8,i+8+len));i+=len+12;}
+  const raw=inflateSync(Buffer.concat(parts));let prev=Buffer.alloc(stride);
+  for(let y=0;y<=14;y++){
+    const offset=y*(stride+1),filter=raw[offset],row=Buffer.from(raw.subarray(offset+1,offset+1+stride));
+    for(let i=0;i<stride;i++){
+      const a=i>=channels?row[i-channels]:0,b=prev[i],c=i>=channels?prev[i-channels]:0;
+      const pa=Math.abs(b-c),pb=Math.abs(a-c),pc=Math.abs(a+b-2*c);
+      row[i]+=[0,a,b,Math.floor((a+b)/2),pa<=pb && pa<=pc?a:pb<=pc?b:c][filter];
+    }
+    prev=row;
+  }
+  const orange=[];for(let x=0;x<width;x++)if(prev[x*channels]===255 && prev[x*channels+1]===121)orange.push(x);
+  assert.ok(orange.length>300);assert.ok(Math.abs(orange[0]-(width-1-orange.at(-1)))<=2);
+});
