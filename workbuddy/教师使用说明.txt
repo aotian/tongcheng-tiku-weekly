@@ -4,7 +4,7 @@
 安装
 1. 在已经安装 WorkBuddy 的 Windows 电脑上，将整个 ZIP 解压到普通文件夹。
 2. 退出 WorkBuddy，双击解压目录里的 Install.cmd。看到“童澄教学助手已安装”后关闭窗口。
-3. 打开 WorkBuddy，在“连接器”里确认 tongcheng-teaching 已启用，开启新对话。
+3. 打开 WorkBuddy，进入“专家·技能·连接器 → 连接器 → 自定义连接器”。首次使用，找到 tongcheng-teaching 并点击该行下方的“信任”，确认其工具已启用，开启新对话。
 安装包自带 Node.js，无需管理员权限。程序安装在当前用户的 %LOCALAPPDATA%\Tongcheng\WorkBuddy 下。
 若连接器列表未更新，可在“自定义连接器”中按 stdio 添加。名称填 tongcheng-teaching，命令选择 app-0.3.31\runtime\node.exe，参数仅一项，选择 app-0.3.31\workbuddy\host.mjs 的完整路径。
 
