@@ -27,3 +27,11 @@ matched 使用本报告查到的具体知识点。parent 使用查到的非叶�
 3. 在「错题待核对」选择对应序号的原照，按原图像素预览，确认只含必要区域后保存。插件复用 paper_image_upload 的上传实现，保留裁剪 PNG 和永久 HTTPS 地址，整张照片留在浏览器。照片确实缺失时，老师可在核对项备注说明。老师可填寄语，再整份审核。调整裁剪、寄语或分析内容后须重新审核。
 4. 生成 student 或 parent 后打开返回的 htmlPath。文件可离线使用。家长版在有 Chrome 或 Edge 的电脑上同时提供 pngPath，没有可用浏览器或导出失败时返回原因。旧版报告需重新补全题干。
 5. 老师主动选择写入后，调用 tiku_weekly_mistakes_push（reportId），展示服务端预演的错题数、学习记录、候选排除原因及计划到期时间。老师核对后对同一报告调用 confirm=true。只发送错题和题库练习。重复提交沿用原 reportId，按后端幂等回执展示。服务端未部署时保留本地审核稿，待恢复后重新预演。
+
+### 英语试卷讲评（0.3.35）
+
+在班级内选择学生后，传入学科 `subject: "english"`。未指定时使用班级学科，班级信息不足时由老师选择。每份新报告都需显式保存 math 或 english。本机可分别覆盖通用 SKILL.md 和 subjects/english.md、subjects/math.md，均在 ~/.codex/skills/tongcheng-mistake-analysis/ 下。
+
+在教师面板「英语单题手写转写」选择只含该题的照片，填写题干，提交后核对原文。面板使用当前登录态调用题库 handwriting 模式，回传手写文字。红笔归属请看原卷；红笔答案的 answerKeySource 填「老师红笔」，逐项确认后再整份审核。
+
+英语错题保存完整 stem 和逐字引用原句的 signals，可填 questionType 与 compare。自拟练习另写 acceptedAnswers；开放题请限定作答要求，使答案可以列全。diagnosis.advice 写一句建议，diagnosis.tags 写两三个可操作的结构提示。教师版和学生版展示按错题统计的高频原因，家长版沿用通俗知识点。审核后先预演，教师确认后才写入。无配图的英语题发送空 images 数组。

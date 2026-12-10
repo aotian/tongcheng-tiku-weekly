@@ -23,7 +23,7 @@ test('随包规则不会要求把未匹配的知识点标为待确认', async ()
 test('随包与本机规则及六题分析口径', async t=>{
   const root=await mkdtemp(join(tmpdir(),'mistakes-'));
   t.after(()=>rm(root,{recursive:true,force:true}));
-  const guide=await mistakeGuide(root);
+  const guide=await mistakeGuide(root)+'\n'+await mistakeGuide(root,'subjects/math.md');
   for(const q of marked) assert.ok(guide.includes(q.cause ?? q.status));
   assert.equal(2025%8,1);
   assert.equal(10*6,marked[1].correct);
@@ -47,7 +47,7 @@ test('只读鉴权、多人和零人确认、本班 ID 匹配、排重和知识�
   });
   const service={
     requireTeacher:async()=>({host:'https://fixture.test',token:'test',userId:'teacher'}),
-    assertClassUsable:async(_h,_t,user,id)=>assert.deepEqual([user,id],['teacher','c']),
+    assertClassUsable:async(_h,_t,user,id)=>{assert.deepEqual([user,id],['teacher','c']);return {subject:'数学'};},
     paperIntake:{listClassStudentsRemote:async()=>['a','b'].map(id=>({id,full_name:'同名'}))},
     knowledgeNodes:async({keyword})=>({nodes:[{id:123,name:keyword}]}),
     paperBankTool:async(action,args)=>{calls.push(action);return {questions:['used','new'].map(id=>({id,knowledge_id:123,content:'题干'}))}},
@@ -179,7 +179,7 @@ test('章节与未匹配建议经过检索、老师选择和整份审核', async
   ];
   Object.assign(questions[0],{verdict:'错',causes:['计算错误'],location:'把方向看反',steps:['顺时针转动后检查位置'],studentTip:'可以先标记方向再画点。'});
   const exercises=['请画出点向右旋转后的落点','请标记图形逆向旋转后的顶点'].map(prompt=>({prompt,answer:'图示',topic:questions[0].topicProposal,forQuestion:'1',source:'自拟',figureFree:true}));
-  const save=()=>reportTool(service,'save',{reportId,record:{questions,exercises,pending:[]}});
+  const save=()=>reportTool(service,'save',{reportId,record:{subject:'math',questions,exercises,pending:[]}});
   const render=async audience=>(await reportTool(service,'render',{reportId,audience})).report;
   rememberTopics(service,'teacher',reportId,[],[' 旋转 ']);
   await assert.rejects(save(),{code:'TOPIC_NOT_SEARCHED'});
