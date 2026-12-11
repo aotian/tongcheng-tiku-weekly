@@ -2,6 +2,15 @@
 if (typeof window !== "undefined" && !window.__tcThemeBridgeInstalled) {
   window.__tcThemeBridgeInstalled = true;
   window.addEventListener("message", function (ev) {
+    if (window.parent && window.parent !== window && ev.source !== window.parent) return;
+    var origin = ev.origin || "";
+    var allowed =
+      origin === window.location.origin ||
+      origin === "tauri://localhost" ||
+      origin === "https://tauri.localhost" ||
+      origin === "http://tauri.localhost" ||
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+    if (!allowed) return;
     var d = ev && ev.data;
     if (d && d.type === "tc-theme-change") {
       if (d.theme === "dark") document.documentElement.setAttribute("data-theme", "dark");
@@ -97,7 +106,6 @@ window.__ModuleLoader__.load({
     };
 
     const CSS = [
-      "/* tc-tokens.css · v2（桌面壳输出版）\n   童澄启元桌面壳（tongcheng-dsh-desktop）直接输出全部 --tc-* 变量，不再依赖任何外部宿主变量。\n   - 浅色写在 :root，深色写在 :root[data-theme=\"dark\"]；「跟随系统」由壳读取 prefers-color-scheme 后写入 data-theme。\n   - 壳体与两个插件共用这一份文件；插件只引用 --tc-*，不写死颜色。\n   - v1 → v2：删除 --dsw-alias-* 映射；新增 --tc-bg-chrome、--tc-nav-active 与壳布局变量。\n   - v2.2：主色为童澄橙 RGB(250,120,0) = #FA7800（浅/深同值）。\n           橙底上的文字用 --tc-accent-fg #141416（6.79:1）；橙色做文字/图标时用 --tc-accent-text（浅 #AD5000 5.35:1 / 深 #FA7800 6.41:1）。\n           危险色为玫红（#C81E4A / #F2557A），警告色为偏黄琥珀（#A16207 / #E5B53A），与橙色拉开。\n*/\n:root{\n  color-scheme:light;\n  /* 表面层级：chrome(标题栏+侧栏) < canvas(内容画布) < surface(卡片) */\n  --tc-bg-chrome:#EEEEF1;\n  --tc-bg-canvas:#F7F7F8;\n  --tc-bg-surface:#FFFFFF;\n  --tc-bg-inset:#F0F0F2;\n  --tc-bg-overlay:#FFFFFF;\n  --tc-nav-active:#FFFFFF;\n  --tc-bg-hover:color-mix(in srgb, var(--tc-text-1) 5%, transparent);\n  --tc-bg-active:color-mix(in srgb, var(--tc-text-1) 9%, transparent);\n  /* 边框 */\n  --tc-border-subtle:#ECECEF;\n  --tc-border:#E2E2E6;\n  --tc-border-strong:#CDCDD4;\n  /* 文字 */\n  --tc-text-1:#18181B;\n  --tc-text-2:#55555E;\n  --tc-text-3:#8A8A94;\n  --tc-text-disabled:color-mix(in srgb, var(--tc-text-3) 65%, transparent);\n  /* 唯一强调色 */\n  --tc-accent:#FA7800;      /* 童澄橙 RGB(250,120,0) · 用于填充、描边、图标底 */\n  --tc-accent-fg:#141416;   /* 橙底上的文字：深色，对比度 6.79 (AA)；白字仅 2.71 */\n  --tc-accent-text:#AD5000; /* 橙色作为文字/图标（浅底上），对比度 5.35 (AA) */\n  --tc-accent-hover:color-mix(in srgb, var(--tc-accent) 88%, #000);\n  --tc-accent-soft:color-mix(in srgb, var(--tc-accent) 10%, transparent);\n  --tc-accent-border:color-mix(in srgb, var(--tc-accent) 38%, transparent);\n  --tc-focus-ring:0 0 0 2px var(--tc-bg-surface), 0 0 0 4px color-mix(in srgb, var(--tc-accent) 55%, transparent);\n  /* 语义色 */\n  --tc-success:#1E8E4E;\n  --tc-warning:#A16207;     /* 偏黄琥珀，与橙色主色区分 */\n  --tc-danger:#C81E4A;      /* 偏玫红，与橙色主色区分 */\n  --tc-success-soft:color-mix(in srgb, var(--tc-success) 12%, transparent);\n  --tc-warning-soft:color-mix(in srgb, var(--tc-warning) 13%, transparent);\n  --tc-danger-soft:color-mix(in srgb, var(--tc-danger) 11%, transparent);\n  --tc-danger-border:color-mix(in srgb, var(--tc-danger) 40%, transparent);\n  --tc-warning-border:color-mix(in srgb, var(--tc-warning) 40%, transparent);\n  /* 阴影 / 遮罩 */\n  --tc-shadow-1:0 1px 2px rgba(16,16,20,.04);\n  --tc-shadow-2:0 1px 2px rgba(16,16,20,.04),0 4px 12px rgba(16,16,20,.05);\n  --tc-shadow-overlay:0 16px 40px rgba(16,16,20,.16),0 2px 6px rgba(16,16,20,.06);\n  --tc-scrim:rgba(20,20,24,.32);\n  /* 圆角 / 间距 / 字号 / 控件高度 */\n  --tc-r-xs:4px; --tc-r-sm:6px; --tc-r-md:8px; --tc-r-lg:12px; --tc-r-pill:999px;\n  --tc-s-1:4px; --tc-s-2:8px; --tc-s-3:12px; --tc-s-4:16px; --tc-s-5:20px; --tc-s-6:24px; --tc-s-8:32px;\n  --tc-fs-caption:12px; --tc-fs-body:13px; --tc-fs-body-lg:14px; --tc-fs-title:16px; --tc-fs-display:20px;\n  --tc-h-sm:28px; --tc-h-md:32px; --tc-h-lg:36px;\n  --tc-font:\"PingFang SC\",\"Microsoft YaHei UI\",\"Microsoft YaHei\",system-ui,-apple-system,\"Segoe UI\",\"Noto Sans CJK SC\",sans-serif;\n  --tc-font-mono:ui-monospace,\"SF Mono\",\"Cascadia Mono\",Consolas,monospace;\n  --tc-dur:140ms; --tc-ease:cubic-bezier(.2,0,0,1);\n  /* 桌面壳布局 */\n  --tc-titlebar-h:40px;\n  --tc-sidebar-w:220px;\n  --tc-sidebar-w-collapsed:56px;\n  --tc-safe-mac-left:76px;\n  --tc-safe-win-right:138px;\n  --tc-content-gap:8px;\n  --tc-content-radius:10px;\n}\n:root[data-theme=\"dark\"]{\n  color-scheme:dark;\n  --tc-bg-chrome:#0E0E10;\n  --tc-bg-canvas:#141416;\n  --tc-bg-surface:#1A1A1D;\n  --tc-bg-inset:#222226;\n  --tc-bg-overlay:#202024;\n  --tc-nav-active:#1F1F23;\n  --tc-border-subtle:#232327;\n  --tc-border:#2C2C31;\n  --tc-border-strong:#3D3D44;\n  --tc-text-1:#ECECEF;\n  --tc-text-2:#A3A3AD;\n  --tc-text-3:#787882;\n  --tc-accent:#FA7800;\n  --tc-accent-text:#FA7800; /* 深底上直接用品牌橙，对比度 6.41 */\n  --tc-success:#43B97C;\n  --tc-warning:#E5B53A;\n  --tc-danger:#F2557A;\n  --tc-shadow-1:0 1px 2px rgba(0,0,0,.3);\n  --tc-shadow-2:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25);\n  --tc-shadow-overlay:0 18px 48px rgba(0,0,0,.55),0 2px 8px rgba(0,0,0,.35);\n  --tc-scrim:rgba(0,0,0,.5);\n}\n",
       '.tkW_panel{box-sizing:border-box;container-type:inline-size;display:flex;flex-direction:column;gap:14px;height:100%;width:100%;min-width:0;min-height:0;overflow:auto;padding:clamp(12px,3vw,24px);background:var(--tc-bg-canvas);color:var(--tc-text-1)}',
       '.tkW_head{display:flex;flex-direction:column;gap:4px;min-width:0}',
       '.tkW_title{margin:0;font-size:16px;font-weight:600;line-height:24px;word-break:break-word}',
@@ -105,9 +113,9 @@ window.__ModuleLoader__.load({
       '.tkW_bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;padding:10px 12px;border:1px solid var(--tc-border);border-radius:10px;background:var(--tc-bg-surface)}',
       '.tkW_barBtns{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto;max-width:100%}',
       '.tkW_pill{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:2px 8px;border-radius:999px;font-size:12px;line-height:18px;border:1px solid var(--tc-border);color:var(--tc-text-2);white-space:normal;word-break:break-word}',
-      '.tkW_pillOk{color:var(--dsw-static-green-500);border-color:transparent;background:var(--dsw-static-green-500-a12)}',
+      '.tkW_pillOk{color:var(--tc-success);border-color:transparent;background:var(--tc-success-soft)}',
       '.tkW_pillMuted{color:var(--tc-text-3)}',
-      '.tkW_pillWarn{color:var(--dsw-static-amber-600);border-color:transparent;background:var(--dsw-static-amber-100)}',
+      '.tkW_pillWarn{color:var(--tc-warning);border-color:transparent;background:var(--tc-warning-soft)}',
       '.tkW_btn{appearance:none;border:1px solid var(--tc-border);border-radius:8px;background:transparent;color:var(--tc-text-1);font:inherit;font-size:13px;line-height:1.35;padding:6px 12px;cursor:pointer;white-space:normal;word-break:break-word;max-width:100%}',
       '.tkW_btn:hover{background:var(--tc-bg-hover)}',
       '.tkW_btnPrimary{background:var(--tc-accent);color:var(--tc-accent-fg);border-color:transparent;font-weight:600}',
@@ -119,7 +127,7 @@ window.__ModuleLoader__.load({
       '.tkW_stepTitle{margin:0;font-size:13.5px;font-weight:600;line-height:20px;word-break:break-word}',
       '.tkW_stepText{margin:2px 0 0;font-size:12.5px;line-height:19px;color:var(--tc-text-2);word-break:break-word}',
       '.tkW_hint{font-size:12px;line-height:18px;color:var(--tc-text-3);word-break:break-word}',
-      '.tkW_err{font-size:12.5px;line-height:19px;color:var(--dsw-static-red-400);padding:8px 10px;border-radius:8px;background:var(--dsw-static-red-400-a12);word-break:break-word}',
+      '.tkW_err{font-size:12.5px;line-height:19px;color:var(--tc-danger);padding:8px 10px;border-radius:8px;background:var(--tc-danger-soft);word-break:break-word}',
       '@container (max-width: 440px){.tkW_barBtns{margin-left:0;width:100%}.tkW_btn{flex:1 1 auto;text-align:center}}',
     ].join('');
 
