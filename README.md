@@ -9,3 +9,7 @@
 对话工具和错误码见 [作业 v2 工具契约](docs/HOMEWORK-V2.md)。完整发布向导见 [设计文档](docs/DESIGN.md)。
 
 老师可在 DSH 对话中上传作答照片并要求分析错题，详见[学生错题分析与举一反三](docs/MISTAKES.md)。
+
+## 英语单元复习
+
+使用 `preset=eng` 和 `lessonKind=unit_review` 按专题编排师生两版。[教师试用说明](docs/ENGLISH-REVIEW.md) · [45 分钟样例](docs/english-unit-review.json)

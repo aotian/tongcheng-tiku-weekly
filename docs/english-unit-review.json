@@ -1,0 +1,61 @@
+{
+  "preset": "eng",
+  "lessonKind": "unit_review",
+  "title": "My first talk · 第一次上台",
+  "headerTitle": "七年级英语 · 单元复习",
+  "badgeList": ["七年级英语", "单元复习", "45 分钟"],
+  "coverGoal": "讲清一件过去的事，用原文细节说明心情的变化，再写出下一次的打算。",
+  "classMinutes": 45,
+  "saveToDraft": false,
+  "entranceExam": {
+    "title": "进门问答 · 昨天做了什么？",
+    "prompt": "What did you do yesterday? 先说一句，再把时间换成 tomorrow。",
+    "keyPoints": ["听动词是否跟着时间改变。", "请同桌找出时间词和谓语。"],
+    "teacherNote": "第一阶段开头用 2 分钟收集两种说法，暂时保留板书。"
+  },
+  "stages": [
+    {
+      "id": "words", "title": "说出经历与感受", "minutes": 10,
+      "wordFamilies": [
+        {"en":"speak","ph":"/spiːk/","cn":"说话，发言","partOfSpeech":"v.","forms":["speak → spoke → spoken","speaker 名词"],"collocations":["speak in public"],"example":"I spoke in front of my class.","contrastPairs":["speak to someone","say something"],"commonError":"过去式用 spoke，不能加 -ed。"},
+        {"en":"breath","ph":"/breθ/","cn":"呼吸，气息","partOfSpeech":"n.","forms":["breathe /briːð/ 动词"],"collocations":["take a deep breath"],"example":"I took a deep breath.","contrastPairs":["a breath / breathe slowly"],"commonError":"a 后面用名词 breath。"},
+        {"en":"calm","ph":"/kɑːm/","cn":"镇定的","partOfSpeech":"adj.","forms":["calmly 副词"],"collocations":["stay calm"],"example":"I felt calm and spoke calmly.","contrastPairs":["feel calm / speak calmly"],"commonError":"修饰 spoke 时用 calmly。"}
+      ],
+      "teacherGuide":{"ask":"breath 和 breathe 的末尾听起来一样吗？","expectedAnswer":"前者末尾是清辅音，后者是浊辅音。","followUp":"删掉 a deep，怎样改写整句？","boardPlan":"take a breath → breathe"}
+    },
+    {
+      "id": "grammar", "title": "用过去时讲故事", "minutes": 8,
+      "grammarSlides":[{"title":"过去发生的事，动词怎样变？","formula":"Last Friday, I spoke to my class.","points":["先圈出 Last Friday，再找动作。","肯定句用 spoke，否定句用 didn’t speak。"],"pitfall":"did 已经表示过去，后面的动词用原形。","tip":"把 I looked up. 改成否定句，检查动词形式。"}],
+      "sentences":[{"en":"At first, I was nervous.","cn":"起初，我很紧张。","note":"先交代感受。"},{"en":"Then I took a deep breath and looked up.","cn":"接着，我深吸了一口气，抬起了头。","note":"两个过去式由 and 连接。"}],
+      "quickCheck":{"title":"选出合适的动词","question":"I didn’t ___ quickly yesterday.","options":["spoke","speak","speaks","speaking"],"answer":"B","explain":{"hint":"先看 didn’t。","steps":"did 已承担时态，didn’t 后用动词原形 speak。","pitfall":"不要把两个动词都改成过去式。"}},
+      "teacherGuide":{"wrongReason":"看到 yesterday 就把所有动词都改为过去式。","followUp":"改成一般疑问句，哪个词表示过去？","boardPlan":"spoke → didn’t speak → Did … speak?"}
+    },
+    {
+      "id": "read", "title": "从动作推断心情", "minutes": 10,
+      "passageParagraphs":[
+        {"passageId":"talk","sentenceId":"a","en":"Last Friday, I gave my first talk. My hands shook as I held my notes.","cn":"上周五我第一次发言，拿着笔记的手在抖。"},
+        {"passageId":"talk","sentenceId":"b","en":"Then I took a deep breath and looked up. By the end, I was smiling at my classmates.","cn":"接着我深吸一口气，抬起头来。讲到最后，我正对着同学们微笑。"}
+      ],
+      "closeReading":[
+        {"passageId":"talk","sentenceId":"a","question":"How did the speaker feel at first?","evidenceSpan":"My hands shook","structure":"as 引出同时发生的动作。","reasoning":"手在抖，结合首次发言的情境，可以推断说话人很紧张。","distractorNotes":["生气也可能发抖，但文中没有冲突。","没有气温信息，不能推断天气冷。"]},
+        {"passageId":"talk","sentenceId":"b","question":"What changed by the end?","evidenceSpan":"smiling at my classmates","reasoning":"结尾的微笑与开头手抖形成对照，说明他逐渐放松了。","distractorNotes":["文中没有比赛，不能推断他得了奖。"]}
+      ],
+      "teacherGuide":{"ask":"如果遮住中文，哪两个动作最能说明变化？","expectedAnswer":"hands shook 与 smiling。","followUp":"哪一个细节只说明时间？"}
+    },
+    {
+      "id": "write", "title": "从经历写到计划", "minutes": 17,
+      "writingTasks":[
+        {"title":"My first try","genre":"经历叙述","prompt":"写一次让你紧张的尝试，交代变化前后的动作。","minWords":20,"outline":["什么时候，做了什么？","什么动作能看出心情变了？"],"sentenceFrames":["At first, I …","By the end, I …"],"tenseGuide":"主要用一般过去时。","checklist":["有时间线索","动作前后有变化"],"modelAnswer":"Last Friday, I spoke in public for the first time. At first my hands shook. By the end, I smiled and answered two questions.","rubric":["两个动作形成对照","过去式准确"]},
+        {"title":"My next talk","genre":"行动计划","prompt":"下次发言前，你会做哪两件具体的事？","minWords":16,"outline":["说出目标","列出两步准备"],"sentenceFrames":["Next time, I will …"],"tenseGuide":"will 后接动词原形。","checklist":["有两项行动","检查 will 后的动词"],"modelAnswer":"Next time, I will practise with my friend. I will also record my voice and listen for mistakes.","rubric":["两项行动可执行","恰当使用将来时"]}
+      ],
+      "teacherGuide":{"ask":"第一篇和第二篇的时间线索分别是什么？","boardPlan":"Last Friday → Next time"}
+    }
+  ],
+  "reviews":{
+    "day1":{"prompt":"合上笔记，先说出 speak 的三态，再用 didn’t 改写昨天的经历。","stageIds":["words","grammar"]},
+    "day7":{"prompt":"重新找出两个动作，用四句话复述心情的变化，再写两句新计划。","stageIds":["read","write"]}
+  },
+  "conclusions":["用时间词检查谓语形式。","用动作说明心情，推断时要能指回原文。"],
+  "nextTasks":[{"name":"次日口头复述","type":"自查"},{"name":"第 7 天改写计划","type":"写作"}],
+  "exitExam":{"title":"出门清 · 两句话说出变化","prompt":"先讲一次过去的尝试，再说下次的打算。","keyPoints":["过去式与 will + 动词原形","至少一处动作细节"],"teacherNote":"最后 2 分钟请同伴指出时间词，再收回开头的板书核对。"}
+}
