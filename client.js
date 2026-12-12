@@ -34,8 +34,8 @@ if (typeof window !== "undefined" && !window.__tcThemeBridgeInstalled) {
   style.textContent =
     "/* F-1: Scoped plugin fallback tokens (scoped to plugin roots, DSH light/dark aware) */\n" +
     ":where(.tkW_panel, .tcEdu_root, #weekly-course-dock){\n" +
-    "  --tc-bg-chrome:var(--dsw-alias-bg-layer-2, #EEEEF1);\n" +
-    "  --tc-bg-canvas:var(--dsw-alias-bg-base, #F7F7F8);\n" +
+    "  --tc-bg-chrome:var(--dsw-alias-bg-layer-2, #F3F3F5);\n" +
+    "  --tc-bg-canvas:var(--dsw-alias-bg-base, #FAFAFB);\n" +
     "  --tc-bg-surface:var(--dsw-alias-bg-layer-1, #FFFFFF);\n" +
     "  --tc-bg-inset:var(--dsw-alias-bg-layer-2, #F0F0F2);\n" +
     "  --tc-bg-overlay:var(--dsw-alias-bg-layer-1, #FFFFFF);\n" +
@@ -43,11 +43,11 @@ if (typeof window !== "undefined" && !window.__tcThemeBridgeInstalled) {
     "  --tc-bg-hover:var(--dsw-alias-button-floating-hover, color-mix(in srgb, var(--tc-text-1) 5%, transparent));\n" +
     "  --tc-bg-active:color-mix(in srgb, var(--tc-text-1) 9%, transparent);\n" +
     "  --tc-border-subtle:var(--dsw-alias-border-l3, #ECECEF);\n" +
-    "  --tc-border:var(--dsw-alias-border-l2, #E2E2E6);\n" +
+    "  --tc-border:var(--dsw-alias-border-l2, #E8E8EC);\n" +
     "  --tc-border-strong:var(--dsw-alias-border-l2, #CDCDD4);\n" +
     "  --tc-text-1:var(--dsw-alias-label-primary, #18181B);\n" +
     "  --tc-text-2:var(--dsw-alias-label-secondary, #55555E);\n" +
-    "  --tc-text-3:var(--dsw-alias-label-tertiary, #8A8A94);\n" +
+    "  --tc-text-3:var(--dsw-alias-label-tertiary, #686872);\n" +
     "  --tc-text-disabled:color-mix(in srgb, var(--tc-text-3) 65%, transparent);\n" +
     "  --tc-accent:#FA7800;\n" +
     "  --tc-accent-fg:#141416;\n" +
