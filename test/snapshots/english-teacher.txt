@@ -133,6 +133,7 @@ can't help doing（忍不住做）与 went there to do（去那里为了做）�
 can't help doing sth. 是“忍不住做某事”。
 放回原句核对意思和语法，答案为 C. taking。
 错在　原答选用 A. take，没有写出本句所需形式。
+提醒　先比较选项中 take 的形式差异，再回原句找信号词 can't help，试着接上 doing。
 第III-2题（错）
 The ___2___ river in the world is the Nile.
 选词填空
@@ -151,6 +152,7 @@ the + 最高级 + in / of… 是常见结构。
 the 和 in the world 共同提示在整个范围内比较。
 放回原句核对意思和语法，答案为 B. longest。
 错在　原答选用 F. bad，没有写出本句所需形式。
+提醒　先给词框逐词标词性，再看空格前后的 the 和 in the world，排除不表示最高级的词。
 第III-3题（错）
 This can be good for farmland. But it is ___3___ if a river floods your house.
 选词填空
@@ -169,6 +171,7 @@ falls 是动作，bad 描述情况。
 is 后接形容词；But 提示转折，房屋被淹是坏事。
 放回原句核对意思和语法，答案为 F. bad。
 错在　原答选用 D. falls，没有写出本句所需形式。
+提醒　先给词框标词性，再看 is 后的结构和 But 的转折，排除动词干扰。
 第IV-3题（错）
 The (long) of the Yellow River is about 5,464 kilometres.
 词形转换
@@ -187,6 +190,7 @@ long → length；high → height；deep → depth。
 the 与 of 中间需要名词，long 对应的名词是 length。
 放回原句核对意思和语法，答案为 length。
 错在　原答选用 longest，没有写出本句所需形式。
+提醒　先判 the 和 of 之间的空格词性，再核对 length 的后缀和拼写。
 第IV-4题（错）
 Her words were very (influence) and changed my decision.
 词形转换
@@ -205,6 +209,7 @@ influence 是名词或动词，influential 是形容词。
 very 修饰形容词，表示有影响力的词为 influential。
 放回原句核对意思和语法，答案为 influential。
 错在　原答选用 influent，没有写出本句所需形式。
+提醒　先用 very 判断空格词性，再核对形容词后缀和 influential 的拼写。
 第V-1题（错）
 They had truly pleasant trips to West Lake.（改为感叹句）
 句型转换
@@ -223,6 +228,7 @@ What + (a/an) + 形容词 + 名词！ / How + 形容词或副词！
 感叹的中心是复数名词 trips，前有形容词 pleasant，选 What。
 放回原句核对意思和语法，答案为 What pleasant trips they had to West Lake!。
 错在　原答选用 How pleasant trips they had to West Lake，没有写出本句所需形式。
+提醒　按 What 句型公式分步改写，复查 trips 的单复数、过去时态和句尾标点。
 第V-4题（错）
 Both Jenny and her mother enjoy hiking in the countryside.（改为否定句）
 句型转换
@@ -241,13 +247,10 @@ Both…don't 可能表示部分否定，Neither…nor 表示两者都不。
 两者都不用 Neither…nor；动词与较近的 her mother 一致。
 放回原句核对意思和语法，答案为 Neither Jenny nor her mother enjoys hiking in the countryside.。
 错在　原答选用 Both Jenny and her mother don't enjoy…，没有写出本句所需形式。
+提醒　按 Neither…nor 公式分步改写，复查就近主语的单复数、动词时态和标点。
 举一反三
-第II-4题　固定搭配　自拟　The film was so funny that we couldn't help ___ (laugh).　laughing
-第II-4题　固定搭配　自拟　She couldn't help ___ (cry) when she heard the news.　crying
-第III-2题　形容词最高级　自拟　The Pacific is ___ (big) ocean in the world.　the biggest
-第III-2题　形容词最高级　自拟　Of all the boys in our class, Tom runs ___ (fast).　fastest
-第III-3题　词性判断　自拟　Eating too much sugar is ___ for your teeth. (bad / badly / falls)　bad
-第III-3题　词性判断　自拟　The river is very ___ (pollute) now. Many fish have died.　polluted
+第II-4题　固定搭配　自拟　读短文，选出每空最合适的动词形式。　We went to the lake ___ the birds. When a duck landed on Dad’s hat, we couldn't help ___.　A. watch  B. watching  C. to watch；A. laughing  B. to laugh  C. laugh　1→II-4 C；2→II-4 A
+第III-2、III-3题　形容词最高级　自拟　读山谷游记，从词框中选词完成短文。　We climbed the ___ peak in the valley. Below us, a river ___ into a lake. After heavy rain, the water moves ___. The bridge is narrow and its total ___ is only 12 metres. It is ___ to cross it during a storm.　dangerous（形容词） / flows（动词） / highest（形容词最高级） / quickly（副词） / length（名词） / danger（名词）　1→III-2 highest；2→III-3 flows；3→III-3 quickly；4→III-2 length；5→III-3 dangerous
 第IV-3题　形容词变名词　自拟　The ___ (long) of the bridge is 800 metres.　length
 第IV-3题　形容词变名词　自拟　What's the ___ (high) of the tower?　height
 第IV-4题　名词变形容词　自拟　This book is very ___ (influence) in China.　influential

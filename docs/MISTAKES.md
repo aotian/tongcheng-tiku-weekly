@@ -34,4 +34,10 @@ matched 使用本报告查到的具体知识点。parent 使用查到的非叶�
 
 在教师面板「英语单题手写转写」选择只含该题的照片，填写题干，提交后核对原文。面板使用当前登录态调用题库 handwriting 模式，回传手写文字。红笔归属请看原卷；红笔答案的 answerKeySource 填「老师红笔」，逐项确认后再整份审核。
 
-英语错题保存完整 stem 和逐字引用原句的 signals，可填 questionType 与 compare。自拟练习另写 acceptedAnswers；开放题请限定作答要求，使答案可以列全。diagnosis.advice 写一句建议，diagnosis.tags 写两三个可操作的结构提示。教师版和学生版展示按错题统计的高频原因，家长版沿用通俗知识点。审核后先预演，教师确认后才写入。无配图的英语题发送空 images 数组。
+英语错题保存完整 stem 和逐字引用原句的 signals，必填原卷题型 questionType 和结合解题动作的 studentTip，可填 compare。自拟练习另写 acceptedAnswers；开放题请限定作答要求，使答案可以列全。diagnosis.advice 写一句建议，diagnosis.tags 写两三个可操作的结构提示。教师版和学生版展示按错题统计的高频原因，家长版沿用通俗知识点。审核后先预演，教师确认后才写入。无配图的英语题发送空 images 数组。
+
+#### 英语举一反三
+
+- 单题沿用 forQuestion、topic、prompt、answer 和来源。选择题的 options 为 3–4 项，答案用字母。句型转换给出整句、改写要求与 acceptedAnswers。词形转换用括号给原词。
+- 短文用 passage 及按空排列的 blanks，每空填 forQuestion、acceptedAnswers。外层沿用第一空的 forQuestion、topic，prompt 写作答要求。微完形的 options 每空一组。选词填空的 wordBox 与 wordClasses 一一对应，须有多余词，每词限用一次。自拟合并短文只交一次，支持 5 选 4 或 6 选 5，每道原错题至少对应两空。题库题保留单一来源以便写回。
+- 学生版与家长版按实际作答空数统计，同一篇短文只印一次。浏览器打印学生版时答案另起一页。旧记录可继续查看，重新保存时按新版规则补字段。
