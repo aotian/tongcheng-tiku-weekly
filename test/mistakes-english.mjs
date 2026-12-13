@@ -29,8 +29,8 @@ test('英语学科解析、按文件覆盖规则与照片转写',async t=>{
 test('完整词界、转义、答案及来源校验',()=>{
  const r=example(),q=r.questions.find(q=>q.number==='III-3');
  q.stem='This can flood a house.';q.signals=['is'];assert.throws(()=>validate(r),{code:'SIGNAL_NOT_IN_STEM'});
- q.signals=['house'];delete r.exercises[0].acceptedAnswers;assert.throws(()=>validate(r),{code:'ENGLISH_FIELDS'});
- const m=example();m.exercises[3].acceptedAnswers=['fastest'];assert.throws(()=>validate(m),{code:'ANSWERS_INCOMPLETE'});
+ q.signals=['house'];delete r.exercises[2].acceptedAnswers;assert.throws(()=>validate(r),{code:'ENGLISH_FIELDS'});
+ const m=example();Object.assign(m.exercises[3],{prompt:'Of all our runners, Tom runs ___ (fast).',answer:'fastest',acceptedAnswers:['fastest']});assert.throws(()=>validate(m),{code:'ANSWERS_INCOMPLETE'});
  m.subject='science';assert.throws(()=>validate(m),{code:'SUBJECT_UNSUPPORTED'});
  const copy=example();copy.exercises[0].prompt=copy.questions.find(q=>q.number==='II-4').stem;assert.throws(()=>validate(copy),{code:'COPIED_EXERCISE'});
  const marked=annotatedStem('This is <img> ___4___ (long)（改为感叹句）',['is','<img>']);assert.match(marked,/This <mark>is<\/mark>/);assert.ok(!marked.includes('<img>'));assert.match(marked,/<u>4<\/u>/);
@@ -50,7 +50,12 @@ test('七道英语错题的审核、三版快照与预演写回',async t=>{
    const {report}=await reportTool(service,'render',{reportId:id,audience});
    if(audience!=='teacher'){assert.doesNotMatch(report,/aotian|admin|tiku_weekly_|secret-example/);assert.ok(!report.includes(id));}
    if(audience!=='parent')assert.match(report,/这次最该改的一个习惯/);
-   if(audience==='student'){assert.equal((report.match(/type="checkbox"/g)||[]).length,14);assert.equal((report.match(/<article>/g)||[]).length,7);assert.match(report,/<mark>is<\/mark>/);}
+   if(audience==='student'){assert.equal((report.match(/type="checkbox"/g)||[]).length,15);assert.match(report,/class="box"/);assert.match(report,/词框词性/);assert.match(report,/<b>C[.]<\/b> to watch/);assert.equal(report.match(/class="rewrite"/g).length,4);
+     assert.equal(report.match(/class="group"/g).length,6);
+     assert.equal(report.match(/class="gap"/g).length,7);
+     assert.match(report,/III-2 · 形容词最高级 \/ III-3 · 词性判断/);
+     assert.match(report,/danger（名词）/);
+     assert.match(report,/配套练习/);assert.equal((report.match(/<article>/g)||[]).length,7);assert.match(report,/<mark>is<\/mark>/);}
    const output=report.replaceAll(id,'[报告号]').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g,'[时间]').replace(/\d{4}-\d\d-\d\d/g,'[日期]')+'\n';
    const path=new URL('./snapshots/english-'+audience+(audience==='teacher'?'.txt':'.html'),import.meta.url);
    if(process.env.UPDATE_MISTAKE_SNAPSHOTS==='1')await writeFile(path,output);
@@ -61,4 +66,52 @@ test('七道英语错题的审核、三版快照与预演写回',async t=>{
  for(const confirm of [false,true])await reportTool(service,'push',{reportId:id,confirm});
  assert.deepEqual(calls.map(c=>c.confirm),[false,true]);
  for(const b of calls){assert.equal(b.subject,'english');assert.equal(b.questions.length,7);for(const q of b.questions){assert.deepEqual(q.images,[]);assert.ok(q.questionType && q.compare && q.signals.length);}}
+});
+test('按原题型校验选项、词框、逐空归属和提醒',()=>{
+  const rejects=(edit,code)=>{
+    const r=example();
+    edit(r.exercises[0],r.exercises[1],r);
+    assert.throws(()=>validate(r),{code});
+  };
+  rejects(c=>delete c.options,'OPTIONS_REQUIRED');
+  rejects(c=>c.options[0].pop(),'ENGLISH_FIELDS');
+  rejects(c=>c.blanks[1].acceptedAnswers=['D'],'OPTION_ANSWER');
+  rejects((_,b)=>delete b.wordBox,'WORD_BOX_REQUIRED');
+  rejects((_,b)=>b.wordBox.pop(),'WORD_BOX_REQUIRED');
+  rejects((_,b)=>b.blanks[2].acceptedAnswers=['flows'],'WORD_BOX_ANSWER');
+  rejects((_,b)=>b.blanks[2].forQuestion='IV-3','PRACTICE_TYPE');
+  rejects((_,b)=>b.blanks[0].forQuestion='III-3','PRACTICE_TYPE');
+  rejects((_,b)=>b.passage+=' ___','PASSAGE_GAPS');
+  rejects((_,b,r)=>r.questions.at(-1).studentTip='加油，请仔细检查。','TIP_ACTION_REQUIRED');
+  rejects((_,b,r)=>r.exercises[2].prompt='We saw a fish in this river.','PRACTICE_TYPE');
+  rejects((_,b,r)=>r.exercises[6].prompt='We went to the ___ (park).','PRACTICE_TYPE');
+});
+test('单项选择支持三、四个选项，拒绝退化成括号给词',()=>{
+  const r=example();
+  r.questions.find(q=>q.number==='II-4').questionType='单项选择';
+  const {topic,source,forQuestion}=r.exercises[0];
+  r.exercises.splice(0,1,...['I cannot help ___ at that joke.',"We couldn't help ___ when we saw the clown."].map((prompt,i)=>({
+    topic,source,forQuestion,prompt,options:['laugh','laughing','to laugh','laughed'].slice(0,3+i),answer:'B',acceptedAnswers:['B']
+  })));
+  assert.equal(validate(r).exercises[1].options.length,4);
+  r.exercises[0].prompt='I cannot help ___ (laugh) at the joke.';
+  assert.throws(()=>validate(r),{code:'PRACTICE_TYPE'});
+  delete r.exercises[0].options;
+  assert.throws(()=>validate(r),{code:'OPTIONS_REQUIRED'});
+});
+test('题库题同样校验原卷题型，练习文本按纯文本输出',async()=>{
+  const r=example(),c=r.exercises[0];
+  delete c.source;
+  c.questionId='bank-choice';
+  const opts=c.options;
+  delete c.options;
+  const bank=()=>validateReport(r,new Set([c.questionId]),topics);
+  assert.throws(bank,{code:'OPTIONS_REQUIRED'});
+  c.options=opts;
+  c.options[0][0]='<script>watch</script>';
+  r.exercises[1].passage+='<img src=x>';
+  const {feedbackHtml}=await import('../lib/mistake-feedback.js');
+  const html=feedbackHtml(bank(),'student',s=>s);
+  assert.match(html,/&lt;script&gt;watch/);
+  assert.doesNotMatch(html,/<script>|<img src=x>/);
 });
