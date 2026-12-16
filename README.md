@@ -8,6 +8,8 @@
 
 对话工具和错误码见 [作业 v2 工具契约](docs/HOMEWORK-V2.md)。完整发布向导见 [设计文档](docs/DESIGN.md)。
 
+需要先录整卷再单独布置错题时，使用[仅入库与按知识点组卷](docs/PAPER-TOPICS.md)。
+
 老师可在 DSH 对话中上传作答照片并要求分析错题，详见[学生错题分析与举一反三](docs/MISTAKES.md)。
 
 ## 英语单元复习
