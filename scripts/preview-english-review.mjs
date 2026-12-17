@@ -1,13 +1,13 @@
 // Local preview only. No teacher session, draft storage, or upload.
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { renderCoursewarePair } from '../lib/courseware-v2.js';
+import { generatePair } from '../lib/courseware-v2.js';
 
 const [, , file, dir] = process.argv;
 if (!file || !dir) throw new Error('用法：node scripts/preview-english-review.mjs 输入.json 新目录');
 const input = JSON.parse(readFileSync(file, 'utf8'));
 if (input.preset !== 'eng' || input.lessonKind !== 'unit_review') throw new Error('仅支持英语单元复习课');
-const result = renderCoursewarePair(input);
+const result = await generatePair({...input,previewAudio:true});
 const folder = resolve(dir);
 mkdirSync(folder); // Deliberately refuse to overwrite a previous preview.
 writeFileSync(join(folder, 'student.html'), result.studentHtml);
