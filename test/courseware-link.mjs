@@ -184,7 +184,7 @@ try {
     writes.push([init.method, new URL(url).pathname, new URL(url).searchParams.get('id')]);
     return Response.json([{ id: 326 }]);
   };
-  await runStep(topicStep, { ...batch.payload, host: HOST, token: 'token', resolved: { publicUrl: '/updated.html' } });
+  await runStep(topicStep, { ...batch.payload, host: HOST, token: 'token', resolved: { publicUrl: '/files/tongchengweilai-uploads/r2-migrated/courseware/20261217/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee-updated.html' } });
   assert.deepEqual(writes, [['PATCH', '/sb/rest/v1/topics', 'eq.326']]);
 
   globalThis.fetch = async () => Response.json([{ id: LESSON, topic_id: null }]);

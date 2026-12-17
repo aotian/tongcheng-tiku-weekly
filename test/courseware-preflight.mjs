@@ -321,6 +321,7 @@ assert.doesNotMatch(english.studentHtml, /en-GB|英式|英音/);
 assert.doesNotMatch(english.teacherHtml, /en-GB|英式|英音/);
 assert.match(english.studentHtml, /en-US/);
 assert.match(english.studentHtml, /美式朗读全文/);
+assert.doesNotMatch(english.studentHtml, /speechSynthesis|SpeechSynthesisUtterance/);
 const pluginSource = [
   readFileSync(new URL('../lib/courseware-v2.js', import.meta.url), 'utf8'),
   readFileSync(new URL('../lib/tools.js', import.meta.url), 'utf8'),
