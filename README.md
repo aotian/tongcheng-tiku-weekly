@@ -15,3 +15,5 @@
 ## 英语单元复习
 
 使用 `preset=eng` 和 `lessonKind=unit_review` 按专题编排师生两版。[教师试用说明](docs/ENGLISH-REVIEW.md) · [45 分钟样例](docs/english-unit-review.json)
+
+[考试管理与一题五练操作说明](docs/EXAM-AND-PRACTICE.md)
