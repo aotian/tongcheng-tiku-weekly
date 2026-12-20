@@ -39,6 +39,8 @@ export function apply(ctx) {
       '作业 v2、考试、课次任务链、群卡片，以及发布前预演。',
       '',
       '- 先 `tiku_weekly_status`；未登录时请老师在插件面板登录，不要代填密码。',
+      '- 例题配练习用 practicePerExample=true，每个 examples[].practice 配 1–5 星各 1 题。批量摘录用 tiku_weekly_practice_pdf，只允许空白原卷，先预演等老师确认，再逐题核对来源页码、题号、干净题干和解法。不得把答案放进题干。',
+      '- 考试与作业分开。先用 tiku_weekly_exams / tiku_weekly_exam_detail 核对考试、任务和学生。教师只用 tiku_weekly_exam_preview。单生重置、下架、原地替换分别用 tiku_weekly_exam_reset、tiku_weekly_exam_archive、tiku_weekly_exam_replace。先 confirm=false 展示风险和对象，老师明确确认后带原参数及 previewKey 执行。失败查 tiku_weekly_exam_audit，不自动重试，禁止代替老师撤回任务。',
       '- 作业删除和单生重置分别用 tiku_weekly_homework_delete / tiku_weekly_homework_reset；先用 confirm=false 展示预演，老师明确确认后才传 confirm=true。课程发布先 `tiku_weekly_dry_run` 给老师看清单，老师确认后再 `tiku_weekly_execute`。',
       '- 制作新概念英语 2、数学、化学、英语、语文、Python 课件时，直接从老师消息或本地文件读取课文/教案并调用 `tiku_weekly_courseware_generate`（新概念标准课型包含：`passageParagraphs` 课文听读、`words` 分页词卡、`closeReading` 逐句精读、`grammarSlides` 语法专题、`reciteLines` 分段渐隐背诵、`quickChecks` 多道自检、`summaryWriting` 用证据写摘要与 `conclusions` 本课结论；教师版自带可自由翻页的课堂倒计时）。严禁在课件文案中写入「v2.1」「统一模板」「橙色主题」「教研备注」「Learn 课次任务 #1」等内部工程或教研术语。',
       '- 老师要求全量入库、仅入库或先入库再按知识点布置时，tiku_weekly_paper_ingest 必须传 commitOnly=true。已作答照片由对话看图，另传 fromAnsweredPhoto=true，只提交全部干净 questions（含原题号、页码、题干、标准答案、解析、知识点 ID），不得传照片、作答区域、姓名、手写答案或批改。默认纯文字，必要时经老师核实只留独立清洁题图并开启 keepImages。查重后用 reuseQuestionId，先 paper_preflight 再 paper_preview，展示题目与接收人数 0，老师确认后用同一 draftId、previewKey、confirm=true、commitOnly=true 调 paper_execute。仅入库到此停止。',
