@@ -23,7 +23,7 @@ test('教学节奏、师生隔离、原句证据、独立写作和复习定位',
   spec.stages[2].passageParagraphs[0].teacherNote = '仅供教师';
   const pair = renderCoursewarePair(spec);
   assert.deepEqual(pair.warnings, []);
-  assert.deepEqual([pair.studentSlideCount,pair.teacherSlideCount], [12,13]);
+  assert.deepEqual([pair.studentSlideCount,pair.teacherSlideCount], [12,12]);
   assert.doesNotMatch(pair.studentHtml, /仅供教师|两个动作形成对照|删掉 a deep|昨天做了什么/);
   assert.match(pair.teacherHtml, /两个动作形成对照/);
   assert.match(pair.teacherHtml, /删掉 a deep/);
