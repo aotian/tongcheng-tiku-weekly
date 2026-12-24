@@ -33,16 +33,17 @@ test('私有开放：精确班籍、原教师、明确确认、一次执行和�
   assert.equal((await preview.execute(target)).ok,false);
 });
 test('仅国内 OSS，永久路径与签名一致，教师版不能走公开上传',async t=>{
-  const key='r2-migrated/courseware/20261217/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee-fixture.html';
+  const key='r2-migrated/courseware/20261217/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee-tcprivate-fixture.html';
   const bucket='tongchengweilai-uploads';
   const fields={'x-oss-signature-version':'OSS4-HMAC-SHA256','x-oss-date':'20261217T000000Z',
     'x-oss-credential':'fixture/20261217/cn-zhangjiakou/oss/aliyun_v4_request',
-    'x-oss-content-type':'text/html','x-oss-object-acl':'public-read'};
+    'x-oss-content-type':'text/html','x-oss-object-acl':'private'};
   const conditions=[{bucket},...Object.entries(fields).map(([k,v])=>({[k]:v})),['eq','$key',key],['content-length-range',4,4]];
   const policy=Buffer.from(JSON.stringify({conditions,expiration:new Date(Date.now()+60000)})).toString('base64');
   const sig={url:'https://upload.tongchengweilai.com/',key,bucket,
     fields:{...fields,key,policy,'x-oss-signature':'0'.repeat(64)},path:'/files/'+bucket+'/'+key,public_url:'https://upload.tongchengweilai.com/'+key};
   assert.equal(verifyCourseSignature(sig),sig.path);
+  assert.throws(()=>verifyCourseSignature({...sig,fields:{...sig.fields,'x-oss-object-acl':'public-read'}}));
   assert.throws(()=>verifyCourseSignature(sig,5));
   for(const x of [{url:'https://upload.tongchengweilai.com.example.org/'},{url:'https://demo.oss-cn-hongkong.aliyuncs.com/'},
     {url:sig.url+'?sig=x'},{fields:{}},{fields:{...sig.fields,policy:'e30='}},{fields:{...sig.fields,key:'wrong'}},
