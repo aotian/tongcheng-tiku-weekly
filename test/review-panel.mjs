@@ -1,5 +1,5 @@
-import {startReport, panelReviews, reportTool} from '../lib/mistake-reports.js';
-import {reviewGroups} from '../lib/mistake-triage.js';
+import { startReport, panelReviews, reportTool } from '../lib/mistake-reports.js';
+import { reviewGroups } from '../lib/mistake-triage.js';
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,140 +14,209 @@ import { registerRoutes } from '../lib/router.js';
 import { createTools } from '../lib/tools.js';
 import { reviewPanelGuard } from '../lib/review-panel.js';
 
-async function fixture(t, source={}) {
+async function fixture(t, source = {}) {
   const root = mkdtempSync(join(tmpdir(), 'weekly-panel-'));
   const reportId = randomUUID();
   mkdirSync(join(root, 'mistakes'));
   const file = join(root, 'mistakes', reportId + '.json');
-  const input = {reportId, revision:'test', item:'test'};
-  writeFileSync(file, JSON.stringify({revision:'test',pending:['test'],questions:[],exercises:[],...source}));
+  const input = { reportId, revision: 'test', item: 'test' };
+  writeFileSync(
+    file,
+    JSON.stringify({ revision: 'test', pending: ['test'], questions: [], exercises: [], ...source }),
+  );
   const routes = new Map();
   const service = {
-    status: async()=>({loggedIn:true,isTeacher:true,session:{}}),
-    updater:{localVersion:()=> 'test'}, classes:()=>[], myCourses:()=>[],
-    requireTeacher:async()=>({userId:'test'}), paperIntake:{store:{userDir:()=>root},uploadImageRemote:async()=>({url:'https://upload.tongchengweilai.com/question-images/test.png'})},
+    status: async () => ({ loggedIn: true, isTeacher: true, session: {} }),
+    updater: { localVersion: () => 'test' },
+    classes: () => [],
+    myCourses: () => [],
+    requireTeacher: async () => ({ userId: 'test' }),
+    paperIntake: {
+      store: { userDir: () => root },
+      uploadImageRemote: async () => ({ url: 'https://upload.tongchengweilai.com/question-images/test.png' }),
+    },
   };
-  const dispose = registerRoutes({webServer:{register(route){
-    routes.set(route.path,route);
-    return ()=>routes.delete(route.path);
-  }}},service);
-  const server = createServer(async(req,res)=>{
+  const dispose = registerRoutes(
+    {
+      webServer: {
+        register(route) {
+          routes.set(route.path, route);
+          return () => routes.delete(route.path);
+        },
+      },
+    },
+    service,
+  );
+  const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://' + req.headers.host);
     const route = routes.get(url.pathname);
-    if (!route) { res.writeHead(404); res.end(); return; }
-    if (route.handler) return route.handler(req,res);
-    const result = await route.resource(new Request(url,{headers:req.headers}));
-    res.writeHead(result.status,Object.fromEntries(result.headers));
+    if (!route) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    if (route.handler) return route.handler(req, res);
+    const result = await route.resource(new Request(url, { headers: req.headers }));
+    res.writeHead(result.status, Object.fromEntries(result.headers));
     res.end(Buffer.from(await result.arrayBuffer()));
   });
-  t.after(()=>{
-    server.close();server.closeAllConnections();dispose();
-    rmSync(root,{recursive:true,force:true});
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+    dispose();
+    rmSync(root, { recursive: true, force: true });
   });
-  server.listen(0,'127.0.0.1');
-  await once(server,'listening');
-  const origin='http://127.0.0.1:'+server.address().port;
-  const url=origin+'/tiku-weekly';
-  const post = async(headers,path='confirm')=>(await fetch(url+'/api/mistakes/'+path,{
-    method:'POST', headers, body:JSON.stringify(input)
-  })).status;
-  return {origin,url,post,read:()=>JSON.parse(readFileSync(file))};
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const url = origin + '/tiku-weekly';
+  const post = async (headers, path = 'confirm') =>
+    (
+      await fetch(url + '/api/mistakes/' + path, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(input),
+      })
+    ).status;
+  return { origin, url, post, read: () => JSON.parse(readFileSync(file)) };
 }
 
-test('desktop and browser fallbacks require the issuing page, host and allowed origin',()=>{
-  const {issue,requireReviewPanel:check}=reviewPanelGuard();
-  const host='127.0.0.1:5000',origin='http://'+host;
-  const key=issue(new Request(origin));
-  const headers={host,'x-tiku-review':'panel','x-tiku-panel-key':key};
-  const desktop={'x-tiku-panel-origin':'dsh-app://app'};
-  const validate=h=>check({method:'POST',headers:{...headers,...h}});
+test('desktop and browser fallbacks require the issuing page, host and allowed origin', () => {
+  const { issue, requireReviewPanel: check } = reviewPanelGuard();
+  const host = '127.0.0.1:5000',
+    origin = 'http://' + host;
+  const key = issue(new Request(origin));
+  const headers = { host, 'x-tiku-review': 'panel', 'x-tiku-panel-key': key };
+  const desktop = { 'x-tiku-panel-origin': 'dsh-app://app' };
+  const validate = (h) => check({ method: 'POST', headers: { ...headers, ...h } });
   validate(desktop);
-  validate({origin});
-  validate({origin,'sec-fetch-site':'same-origin'});
-  for (const h of [{},{origin:'null'},{origin:'https://'+host},{origin:origin+ '1'},
-    {...desktop,host:'127.0.0.1:5001'},{...desktop,origin:'https://example.org'},
-    {...desktop,'x-tiku-panel-origin':'dsh-app://shell'},
-    {...desktop,'x-tiku-panel-key':undefined},{...desktop,'x-tiku-panel-key':'bad'},
-    {...desktop,'x-tiku-panel-key':issue(new Request(origin,{headers:{'sec-fetch-site':'same-origin'}}))},
-    ...['cross-site','same-site','none',''].map(site=>({...desktop,'sec-fetch-site':site}))
-  ]) assert.throws(()=>validate(h),{status:403,code:'PANEL_REQUIRED'});
-  for(let i=0;i<128;i++)issue(new Request(origin));
-  assert.throws(()=>validate(desktop),{status:403});
+  validate({ origin });
+  validate({ origin, 'sec-fetch-site': 'same-origin' });
+  for (const h of [
+    {},
+    { origin: 'null' },
+    { origin: 'https://' + host },
+    { origin: origin + '1' },
+    { ...desktop, host: '127.0.0.1:5001' },
+    { ...desktop, origin: 'https://example.org' },
+    { ...desktop, 'x-tiku-panel-origin': 'dsh-app://shell' },
+    { ...desktop, 'x-tiku-panel-key': undefined },
+    { ...desktop, 'x-tiku-panel-key': 'bad' },
+    {
+      ...desktop,
+      'x-tiku-panel-key': issue(new Request(origin, { headers: { 'sec-fetch-site': 'same-origin' } })),
+    },
+    ...['cross-site', 'same-site', 'none', ''].map((site) => ({ ...desktop, 'sec-fetch-site': site })),
+  ])
+    assert.throws(() => validate(h), { status: 403, code: 'PANEL_REQUIRED' });
+  for (let i = 0; i < 128; i++) issue(new Request(origin));
+  assert.throws(() => validate(desktop), { status: 403 });
 });
 
-test('protected routes reject invalid proof before review or handwriting; confirmation is panel-only',async t=>{
-  const {origin,url,post,read}=await fixture(t);
-  const page=await fetch(url);
-  assert.match(page.headers.get('cache-control'),/no-store/);
-  const getKey=async res=>(await res.text()).match(/'X-Tiku-Panel-Key':"([a-f0-9]{64})"/)?.[1];
-  const key=await getKey(page);
-  assert.ok(key && key!==await getKey(await fetch(url)));
-  const base={origin,'x-tiku-review':'panel','sec-fetch-site':'same-origin'};
-  const good={...base,'x-tiku-panel-key':key};
-  for (const path of ['confirm','handwriting','one-page']) {
-    for (const headers of [base,{...good,'x-tiku-panel-key':'bad'},{...good,'x-tiku-review':''},
-      {...good,'sec-fetch-site':'cross-site'},{...good,origin:'https://example.org'}])
-      assert.equal(await post(headers,path),403);
+test('protected routes reject invalid proof before review or handwriting; confirmation is panel-only', async (t) => {
+  const { origin, url, post, read } = await fixture(t);
+  const page = await fetch(url);
+  assert.match(page.headers.get('cache-control'), /no-store/);
+  const getKey = async (res) => (await res.text()).match(/'X-Tiku-Panel-Key':"([a-f0-9]{64})"/)?.[1];
+  const key = await getKey(page);
+  assert.ok(key && key !== (await getKey(await fetch(url))));
+  const base = { origin, 'x-tiku-review': 'panel', 'sec-fetch-site': 'same-origin' };
+  const good = { ...base, 'x-tiku-panel-key': key };
+  for (const path of ['confirm', 'handwriting', 'one-page']) {
+    for (const headers of [
+      base,
+      { ...good, 'x-tiku-panel-key': 'bad' },
+      { ...good, 'x-tiku-review': '' },
+      { ...good, 'sec-fetch-site': 'cross-site' },
+      { ...good, origin: 'https://example.org' },
+    ])
+      assert.equal(await post(headers, path), 403);
   }
-  assert.equal(read().reviews,undefined);
-  assert.equal(await post(good),200);
-  assert.equal(read().reviews.length,1);
-  assert.equal(read().audit.length,1);
-  assert.deepEqual(createTools({}).map(x=>x.name).filter(x=>x.startsWith('tiku_weekly_mistakes_')).sort(),
-    ['tiku_weekly_mistakes_push','tiku_weekly_mistakes_render','tiku_weekly_mistakes_save']);
+  assert.equal(read().reviews, undefined);
+  assert.equal(await post(good), 200);
+  assert.equal(read().reviews.length, 1);
+  assert.equal(read().audit.length, 1);
+  assert.deepEqual(
+    createTools({})
+      .map((x) => x.name)
+      .filter((x) => x.startsWith('tiku_weekly_mistakes_'))
+      .sort(),
+    ['tiku_weekly_mistakes_push', 'tiku_weekly_mistakes_render', 'tiku_weekly_mistakes_save'],
+  );
 });
 
-if(process.env.WEEKLY_PANEL_CHROME) test('Chrome clicks the actual panel and records one synthetic confirmation',async t=>{
-  const {url,read}=await fixture(t);
-  const {chromium}=createRequire(import.meta.url)(process.env.WEEKLY_PANEL_CHROME);
-  const browser=await chromium.launch({channel:'chrome'});
-  t.after(()=>browser.close());
-  const page=await browser.newPage();
-  await page.goto(url);
-  await page.locator('#mistakeReview > summary').click();
-  const result=page.waitForResponse(r=>r.url().endsWith('/mistakes/confirm'));
-  await page.getByText('没问题',{exact:true}).click();
-  assert.equal((await result).status(),200);
-  assert.equal(read().reviews.length,1);
-  assert.equal(read().audit.length,1);
-});
+if (process.env.WEEKLY_PANEL_CHROME)
+  test('Chrome clicks the actual panel and records one synthetic confirmation', async (t) => {
+    const { url, read } = await fixture(t);
+    const { chromium } = createRequire(import.meta.url)(process.env.WEEKLY_PANEL_CHROME);
+    const browser = await chromium.launch({ channel: 'chrome' });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.goto(url);
+    await page.locator('#mistakeReview > summary').click();
+    const result = page.waitForResponse((r) => r.url().endsWith('/mistakes/confirm'));
+    await page.getByText('没问题', { exact: true }).click();
+    assert.equal((await result).status(), 200);
+    assert.equal(read().reviews.length, 1);
+    assert.equal(read().audit.length, 1);
+  });
 
-if(process.env.WEEKLY_PANEL_CHROME) test('teacher edits, approves and downloads a one-page PNG from Chrome',async t=>{
-  const {url,read}=await fixture(t,{subject:'it',grade:'六年级',pending:[],questions:[{
-    number:'1',verdict:'错',topic:'循环边界',stem:'从 1 到 5 共几个整数？',steps:['末项减首项再加 1。'],
-    location:'遗漏了首项。',studentTip:'别忘记算上首项。',plainReason:'列出每个数再数一次。'
-  }]});
-  const {chromium}=createRequire(import.meta.url)(process.env.WEEKLY_PANEL_CHROME);
-  const browser=await chromium.launch({channel:'chrome'});
-  t.after(()=>browser.close());
-  const page=await browser.newPage();
-  page.setDefaultTimeout(15000);
-  await page.goto(url);
-  await page.locator('#mistakeReview > summary').click();
-  const summary=page.getByText('试卷分析一页版',{exact:true});
-  await summary.click();
-  const submit=page.getByText('老师确认并导出 PNG',{exact:true});
-  await submit.waitFor();
-  assert.ok(await submit.isDisabled());
-  await page.getByText('全部看完，审核通过',{exact:true}).click();
-  await page.getByText('已整份审核',{exact:true}).waitFor();
-  await summary.click();
-  const editor=page.locator('#reviewItems details').filter({hasText:'试卷分析一页版'});
-  await editor.getByLabel('教材版本').fill('沪科版');
-  assert.equal(await editor.getByLabel('学生姓名',{exact:false}).inputValue(),'');
-  await editor.getByLabel('学习观察').fill('计算正确，需检查边界。');
-  const before=read();
-  const result=page.waitForResponse(r=>r.url().endsWith('/mistakes/one-page'));
-  await submit.click();
-  assert.equal((await result).status(),200);
-  const image=editor.locator('img');
-  await image.waitFor();
-  assert.equal(await image.evaluate(async img=>{await img.decode();return img.naturalWidth}),2160);
-  const download=page.waitForEvent('download');
-  await editor.getByText('下载一页版 PNG').click();
-  assert.equal((await download).suggestedFilename(),'试卷分析.png');
-  assert.deepEqual(read(),before);
-});
+if (process.env.WEEKLY_PANEL_CHROME)
+  test('teacher edits, approves and downloads a one-page PNG from Chrome', async (t) => {
+    const { url, read } = await fixture(t, {
+      subject: 'it',
+      grade: '六年级',
+      pending: [],
+      questions: [
+        {
+          number: '1',
+          verdict: '错',
+          topic: '循环边界',
+          stem: '从 1 到 5 共几个整数？',
+          steps: ['末项减首项再加 1。'],
+          location: '遗漏了首项。',
+          studentTip: '别忘记算上首项。',
+          plainReason: '列出每个数再数一次。',
+        },
+      ],
+    });
+    const { chromium } = createRequire(import.meta.url)(process.env.WEEKLY_PANEL_CHROME);
+    const browser = await chromium.launch({ channel: 'chrome' });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    page.setDefaultTimeout(15000);
+    await page.goto(url);
+    await page.locator('#mistakeReview > summary').click();
+    const summary = page.getByText('试卷分析一页版', { exact: true });
+    await summary.click();
+    const submit = page.getByText('老师确认并导出 PNG', { exact: true });
+    await submit.waitFor();
+    assert.ok(await submit.isDisabled());
+    await page.getByText('全部看完，审核通过', { exact: true }).click();
+    await page.getByText('已整份审核', { exact: true }).waitFor();
+    await summary.click();
+    const editor = page.locator('#reviewItems details').filter({ hasText: '试卷分析一页版' });
+    await editor.getByLabel('教材版本').fill('沪科版');
+    assert.equal(await editor.getByLabel('学生姓名', { exact: false }).inputValue(), '');
+    await editor.getByLabel('学习观察').fill('计算正确，需检查边界。');
+    const before = read();
+    const result = page.waitForResponse((r) => r.url().endsWith('/mistakes/one-page'));
+    await submit.click();
+    assert.equal((await result).status(), 200);
+    const image = editor.locator('img');
+    await image.waitFor();
+    assert.equal(
+      await image.evaluate(async (img) => {
+        await img.decode();
+        return img.naturalWidth;
+      }),
+      2160,
+    );
+    const download = page.waitForEvent('download');
+    await editor.getByText('下载一页版 PNG').click();
+    assert.equal((await download).suggestedFilename(), '试卷分析.png');
+    assert.deepEqual(read(), before);
+  });
 
 async function simulated(t, multi = false) {
   const root = mkdtempSync(join(tmpdir(), 'review-35-'));
@@ -195,18 +264,16 @@ async function simulated(t, multi = false) {
   });
   Object.assign(questions[3], { points: 2, score: 2 });
   questions[14].unclear = true;
-  const exercises = questions
-    .slice(0, 14)
-    .flatMap((q) =>
-      [40, 60].map((x) => ({
-        forQuestion: q.number,
-        topic,
-        source: '自拟',
-        prompt: '长方形长 ' + (x + Number(q.number)) + ' 厘米，宽 2 厘米，周长是多少厘米？',
-        answer: String((x + Number(q.number) + 2) * 2),
-        figureFree: true,
-      })),
-    );
+  const exercises = questions.slice(0, 14).flatMap((q) =>
+    [40, 60].map((x) => ({
+      forQuestion: q.number,
+      topic,
+      source: '自拟',
+      prompt: '长方形长 ' + (x + Number(q.number)) + ' 厘米，宽 2 厘米，周长是多少厘米？',
+      answer: String((x + Number(q.number) + 2) * 2),
+      figureFree: true,
+    })),
+  );
   const record = {
     title: '四年级数学 · 周长练习',
     examId: 'exam',
@@ -257,13 +324,16 @@ async function simulated(t, multi = false) {
     return new Response(Buffer.from(png, 'base64'), { headers: { 'Content-Type': 'image/png' } });
   });
   const blind = [];
+  let images = 0;
   const llm = {
+    resolveModelInfo: async () => ({ inputModalities: ['image'] }),
     prepareCall: async () => ({
       config: {},
       async *stream({ messages, system }) {
         const data = JSON.parse(messages[0].content[0].text);
         const cause = system.includes('supported');
         if (!cause) blind.push(...data);
+        images += messages[0].content.filter((b) => b.type === 'image').length;
         yield {
           type: 'text-delta',
           text: JSON.stringify(
@@ -281,12 +351,18 @@ async function simulated(t, multi = false) {
       },
     }),
   };
-  const tool = createTools(service, llm).find((t) => t.name === 'tiku_weekly_mistakes_save');
+  const tool = createTools(service, llm, {
+    saveImage: async ({ data }) => {
+      assert.ok(data.length);
+      return { attachmentId: 'fixture' };
+    },
+  }).find((t) => t.name === 'tiku_weekly_mistakes_save');
   const result = await tool.execute(
     { reportId, record },
     { agent: { options: { provider: 'mock', model: 'mock' }, session: { id: 'mock' } } },
   );
   assert.ok(result.ok, JSON.stringify(result));
+  assert.equal(images, multi ? 35 : 34);
   assert.deepEqual(
     blind,
     questions.map(({ number, stem }) => ({ number, stem })),
@@ -365,7 +441,8 @@ test('独立验算不可用时转人工，旧版已审核报告不丢状态', as
   record.title += '（改）';
   const tool = createTools(service).find((t) => t.name === 'tiku_weekly_mistakes_save');
   assert.ok((await tool.execute({ reportId, record })).ok);
-  assert.equal(read().pending.filter((p) => p.includes('未取得独立验算结果')).length, 35);
+  assert.equal(read().pending.filter((p) => p.includes('未取得独立验算结果')).length, 2);
+  assert.equal(read().questions.filter((q) => q.basis).length, 32);
   const old = await fixture(t, { approvedAt: '2026-01-01', reviews: [{ item: 'test' }] });
   const before = old.read();
   const [row] = await (await fetch(old.url + '/api/mistakes/reviews')).json().then((v) => v.data ?? v);
@@ -413,15 +490,30 @@ if (process.env.WEEKLY_PANEL_CHROME)
     }
   });
 
-test('选择复核结果后保留两次原始验算，重新修改撤销审核', async t => {
+test('选择复核结果后保留两次原始验算，重新修改撤销审核', async (t) => {
   const { read, reportId, service } = await simulated(t);
-  const panel = patch => panelReviews(service, { reportId, revision: read().revision, ...patch });
-  for (const g of reviewGroups(read()).filter(g => !g.done)) {
-    await panel({ number: g.number, group: g.reasons[0],
-      ...(g.number === '2' ? { answer: '21', verification: g.second.verification } : {}) });
+  const panel = (patch) => panelReviews(service, { reportId, revision: read().revision, ...patch });
+  for (const g of reviewGroups(read()).filter((g) => !g.done)) {
+    await panel({
+      number: g.number,
+      group: g.reasons[0],
+      ...(g.number === '2' ? { answer: '21', verification: g.second.verification } : {}),
+    });
   }
   const q = read().questions[1];
-  assert.deepEqual([q.first.answer, q.second.answer, q.answer], ['20','21','21']);
+  assert.deepEqual([q.first.answer, q.second.answer, q.answer], ['20', '21', '21']);
+  assert.ok(q.needsUpdate);
+  await assert.rejects(panel({ approve: true }), /更新/);
+  const group = reviewGroups(read())[1].reasons[0];
+  await assert.rejects(panel({ number: '2', group }), /重新填写/);
+  await panel({
+    number: '2',
+    group,
+    update: true,
+    steps: ['核实修订后的边长，再把四条边相加。'],
+    causes: ['计算错误'],
+    location: '漏算了第二组边',
+  });
   await panel({ approve: true });
   const signed = read();
   assert.equal(signed.audit.at(-1).time, signed.approvedAt);
@@ -431,3 +523,321 @@ test('选择复核结果后保留两次原始验算，重新修改撤销审核',
   await assert.rejects(panel({ approve: true }), /逐项/);
   await assert.rejects(reportTool(service, 'render', { reportId, audience: 'parent' }));
 });
+
+import { equivalent } from '../lib/mistake-equality.js';
+import { triage } from '../lib/mistake-triage.js';
+import { reviewer, batches } from '../lib/mistake-recheck.js';
+import { originals } from '../lib/mistake-originals.js';
+
+test('等价格式、多解、单位、选项与不可覆盖的不同答案', () => {
+  for (const [a, b] of [
+    [' $－２。$ ', '-2'],
+    ['\\frac{1}{2}', '1/2'],
+    ['\\sqrt{3}', '√3'],
+    ['x=2', '2'],
+    ['3 米', '3'],
+    ['3或9', '9、3'],
+    ['0.5', '1/2'],
+  ])
+    assert.equal(equivalent({ stem: '长度为多少米？' }, a, b), true, a);
+  for (const [a, b] of [
+    ['k>0', 'k>3'],
+    ['√2/2', '√2'],
+    ['3米', '3'],
+    ['2', '-2'],
+    ['9、3', '3'],
+    ['3米', '3厘米'],
+  ])
+    assert.equal(equivalent({ stem: '单位为厘米' }, a, b), false, a);
+  assert.equal(equivalent({ type: '单项选择' }, 'Ｂ．选项说明', 'B'), true);
+  assert.equal(equivalent({ type: '选择题' }, 'B. √2', 'A. √2'), false);
+});
+
+test('每批至多三题，截断、坏 JSON 只重试一次，超时退出', async () => {
+  for (const cut of [true, false]) {
+    const sizes = [];
+    const engine = reviewer(
+      {
+        prepareCall: async () => ({
+          config: {},
+          async *stream({ messages }) {
+            const data = JSON.parse(messages[0].content[0].text);
+            sizes.push(data.length);
+            yield { type: 'text-delta', text: cut ? '[]' : '{' };
+            yield { type: 'finish', reason: { kind: cut ? 'max-tokens' : 'stop' } };
+          },
+        }),
+      },
+      { agent: { options: {}, session: {} } },
+    );
+    const r = await batches(
+      [1, 2, 3, 4].map((number) => ({ number: String(number) })),
+      engine,
+      'solve',
+      { signal: AbortSignal.timeout(1000) },
+    );
+    assert.equal(r.size, 0);
+    assert.deepEqual(sizes, [3, 1, 1, 1, 1, 1]);
+  }
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 20);
+  try {
+    assert.equal(
+      (await batches([{ number: '1' }], () => new Promise(() => {}), 'solve', { signal: abort.signal })).size,
+      0,
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+test('只入题库的同校原卷读图，草稿与题库双重匹配，跨校或题干变化不使用', async (t) => {
+  const paper = { id: 'p', title: '模拟卷', executionStatus: 'done', classId: 'g' };
+  const store = {
+    list: () => [paper],
+    load: () => ({
+      ...paper,
+      commitOnly: true,
+      questions: [{ id: 'a', content: '如图，求面积' }],
+      execution: { status: 'done', questionIdMap: { a: 'q1' } },
+    }),
+  };
+  const service = { paperIntake: { store }, assertClassUsable: async () => ({ schoolId: 'school' }) };
+  const row = {
+    owner_scope: 'school',
+    school_id: 'school',
+    id: 'q1',
+    content: '如图，求面积',
+    images: ['https://upload.tongchengweilai.com/question-images/figure.png'],
+  };
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (String(url).includes('/question-images/'))
+      return new Response('mock', { headers: { 'Content-Type': 'image/png' } });
+    assert.equal(new URL(url).searchParams.get('q'), 'q1');
+    return Response.json({ schoolId: 'school', items: [row] });
+  });
+  const get = () =>
+    originals(
+      service,
+      { userId: 't', host: 'https://example.invalid', token: 'test' },
+      { classId: 'g', questions: [{ number: '1', stem: '如图，求面积' }] },
+      { draftId: 'p', questions: [{}] },
+    );
+  assert.equal((await get()).get('1')[0].role, 'original');
+  row.school_id = 'other';
+  assert.equal((await get()).size, 0);
+  row.school_id = 'school';
+  row.content = '另一个题干';
+  assert.equal((await get()).size, 0);
+});
+
+test('选择性语义判断，红笔回退及开放题不做文本比对', async () => {
+  const questions = [
+    '求证：两角相等',
+    '画出旋转后的图形',
+    '如图求面积',
+    '如图求角度',
+    '化简多项式',
+    '计算',
+  ].map((stem, i) => ({
+    number: String(i),
+    stem,
+    verdict: '对',
+    answer: i === 4 ? '(a+b)²' : '2',
+    original: i < 2 ? '过程略' : i === 4 ? '(a+b)²' : '2',
+    redMark: i === 3 ? '' : '√',
+  }));
+  const r = { questions, pending: [] };
+  let calls = 0;
+  await triage(r, r, async (rows, mode) => {
+    if (mode === 'compare') {
+      calls++;
+      assert.deepEqual(
+        rows.map((x) => x.number),
+        ['second:4'],
+      );
+      return rows.map((x) => ({ number: x.number, equivalent: true }));
+    }
+    assert.deepEqual(
+      rows.map((x) => x.number),
+      ['4', '5'],
+    );
+    return rows.map((x) => ({
+      number: x.number,
+      answer: x.number === '4' ? 'a²+2ab+b²' : '3',
+      verification: '代入计算',
+    }));
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(
+    reviewGroups(r)
+      .filter((g) => !g.done)
+      .map((q) => q.number),
+    ['3', '5'],
+  );
+  for (const q of questions.slice(0, 3)) assert.equal(q.basis, '依据红笔，未独立验算');
+});
+
+async function entrancePaper() {
+  const { diagram } = await import('../lib/mistake-media.js');
+  const img = await diagram(
+    {
+      points: { A: [0, 0], B: [4, 0], C: [4, 4], D: [0, 4] },
+      segments: [
+        ['A', 'B'],
+        ['B', 'C'],
+        ['C', 'D'],
+        ['D', 'A'],
+        ['A', 'C'],
+      ],
+      caption: '正方形及其对角线',
+    },
+    '正方形',
+  );
+  const bank = new Map(),
+    media = {},
+    reference = new Map(),
+    questions = [];
+  for (let i = 1; i <= 35; i++) {
+    const number = String(i),
+      wrong = i <= 14,
+      edge = i + 1;
+    let stem = '如图，正方形 ABCD 边长为 $' + edge + '$，求对角线 $AC$ 的长。',
+      answer = edge + '√2',
+      expected = edge + '\\sqrt{2}',
+      original = wrong ? String(edge) : answer;
+    if (i === 1) {
+      stem = '如图，正方形对角线 $AC=1$，求边长。';
+      answer = '√2';
+      expected = '\\frac{\\sqrt{2}}{2}';
+      original = '1';
+    }
+    if (i === 2) {
+      stem = '如图，求 $\\sin\\angle BAC$。';
+      answer = '\\frac{\\sqrt{2}}{2}';
+      expected = '√2/2';
+    }
+    if (i === 3) {
+      stem = '如图，正方形的周长为 $12$ 米，边长是多少米？';
+      answer = '3 米';
+      expected = '3';
+    }
+    if (i >= 5 && i <= 21) {
+      const cases = [
+        ['正方形 ABCD 的对角线为 6，面积是多少？', '18'],
+        ['正方形 ABCD 的面积为 18，求边长。', '3√2'],
+        ['点 P 在正方形对角线 AC 上，AB=4，求 PB+PD 的最小值。', '4√2'],
+        ['正方形边长为 3，求其外接圆半径。', '3√2/2'],
+        ['正方形边长为 2，求 △ABC 的内切圆半径。', '2-√2'],
+        ['正方形的面积为 8，求其对角线长度。', '4'],
+        ['求正方形中 ∠BAC 的余弦值。', '√2/2'],
+        ['点 P 是 AC 的中点，AB=6，求 △ABP 面积。', '9'],
+        ['边长为 8 的正方形中，B 到 AC 的距离是多少？', '4√2'],
+        ['对角线长为 10，求正方形的周长。', '20√2'],
+        ['将正方形沿 AC 折叠，点 B 与哪一点重合？', 'D'],
+        ['若正方形的边长扩大为原来的 3 倍，△ABC 面积变为原来的几倍？', '9'],
+        ['A 为原点，B(4,0)，C 在第一象限，求直线 AC 的斜率。', '1'],
+        ['边长为 6，P 为 BC 中点，求 AP。', '3√5'],
+        ['边长为 4，P 是 AC 的中点，求 PA 的平方。', '8'],
+        ['沿 AC 将正方形分成两个三角形，求两者面积之比。', '1:1'],
+        ['正方形中 AC=8，求 AB 与 BC 的乘积。', '32'],
+      ];
+      const [task, result] = cases[i - 5];
+      stem = '如图，' + task;
+      answer = result;
+      expected = result;
+      original = wrong ? '0' : answer;
+    }
+    if (i === 22 || i === 23) {
+      stem = i === 22 ? '如图，求证：△ABC 与 △ADC 全等。' : '如图，作图：画出关于 AC 对称的点。';
+      answer = '见证明或作图';
+      original = '过程正确';
+    }
+    if (i > 23) {
+      const algebra = [
+        ['若一次函数 $y=kx+2$ 随 x 增大而增大，求 k 的范围。', 'k>3', 'k>0'],
+        ['解 $x^2-12x+27=0$。', '3或9', '9、3'],
+        ['化简 $\\sqrt{12}/2$。', '√3', '\\sqrt{3}'],
+        ['化简 $\\frac{2}{4}$。', '1/2', '\\frac{1}{2}'],
+        ['解方程 $2x+3=7$。', 'x=2', '2'],
+        ['求 $y=(x-3)^2+5$ 的最小值。', '5', '5'],
+        ['计算 $\\sqrt{8}-\\sqrt{2}$。', '√2', '√2'],
+        ['求 $y=x^2-6x+5$ 的对称轴。', 'x=3', 'x=3'],
+        ['求反比例函数 $y=6/x$ 在 $x=2$ 时的值。', '3', '3'],
+        ['计算 $(-2)^3$。', '-8', '－８'],
+        ['解 $x^2=16$。', '-4或4', '4、-4'],
+        ['求 $\\sin30°+\\cos60°$ 的值。', '1', '1'],
+      ];
+      [stem, answer, expected] = algebra[i - 24];
+      original = answer;
+    } else {
+      bank.set(number, [img]);
+      if (wrong) media['original:' + number] = [img];
+    }
+    reference.set(number, expected);
+    questions.push({
+      number,
+      stem,
+      answer,
+      original,
+      verdict: wrong ? '错' : '对',
+      redMark: i === 2 ? '√' : i === 3 ? '' : wrong ? '×' : '√',
+      verification: i === 1 ? '首次验算得到 $\\sqrt{2}$。' : '代入原式核验所得结果。',
+      correction: '无',
+      topic: '图形与代数',
+      ...(wrong
+        ? {
+            causes: ['计算错误'],
+            steps: [i === 1 ? '由 $AC^2=2AB^2$ 求解。' : '根据题设列式并代入计算。'],
+            location: '计算结果与题设不符',
+          }
+        : {}),
+    });
+  }
+  const r = { subject: 'math', title: '中考数学 · 综合模拟卷', questions, media, exercises: [], pending: [] };
+  let count = 0;
+  const solve = async (rows, mode, { images }) => {
+    if (mode === 'cause') return rows.map((q) => ({ number: q.number, supported: q.number !== '4' }));
+    if (mode === 'compare') return rows.map((q) => ({ number: q.number, equivalent: false }));
+    assert.ok(rows.length <= 3);
+    return rows.map((q) => {
+      if (images.has(q.number)) count++;
+      return {
+        number: q.number,
+        answer: reference.get(q.number),
+        verification: q.number === '1' ? '$AB=\\frac{\\sqrt{2}}{2}$，平方后为 $1/2$。' : '独立计算并代入。',
+      };
+    });
+  };
+  solve.images = async () => true;
+  await triage(r, r, solve, { bank });
+  assert.equal(count, 21);
+  assert.equal(questions.filter((q) => q.verdict === '错').length, 14);
+  const manual = reviewGroups(r)
+    .filter((g) => !g.done)
+    .map((g) => g.number);
+  assert.deepEqual(manual, ['1', '2', '3', '4', '24']);
+  return r;
+}
+test('中考模拟 35 小题 / 14 错 / 23 带图，人工 5 题，故意错答均被拦截', entrancePaper);
+
+if (process.env.WEEKLY_PANEL_CHROME)
+  test('Chrome 离线公式、题图及解法', async (t) => {
+    const { url } = await fixture(t, await entrancePaper());
+    const { chromium } = createRequire(import.meta.url)(process.env.WEEKLY_PANEL_CHROME);
+    const browser = await chromium.launch({ channel: 'chrome' });
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 940, height: 1280 }, deviceScaleFactor: 1.5 });
+    page.setDefaultTimeout(7000);
+    await page.goto(url);
+    await page.locator('#mistakeReview > summary').click();
+    const row = page.locator('#reviewItems>section');
+    const first = row.locator('.tr-card').first();
+    await first.getByText('查看解法', { exact: true }).click();
+    assert.ok((await first.locator('math').count()) >= 5);
+    await first
+      .locator('img')
+      .first()
+      .evaluate((img) => img.decode());
+    if (process.env.MATH_SHOT) await row.screenshot({ path: process.env.MATH_SHOT });
+  });

@@ -10,7 +10,7 @@ import { WeeklyService } from './lib/service.js';
 import { registerRoutes, PAGE_PATH } from './lib/router.js';
 import { createTools } from './lib/tools.js';
 
-export const inject = {required:['tools', 'webServer', 'credentials', 'systemPrompt'], optional:['llm']};
+export const inject = {required:['tools', 'webServer', 'credentials', 'systemPrompt'], optional:['llm','attachments']};
 
 export function apply(ctx) {
   const service = new WeeklyService({ credentials: ctx.credentials });
@@ -22,7 +22,9 @@ export function apply(ctx) {
 
   let llm;
   try { llm=ctx.llm; } catch { /* Older hosts require manual verification. */ }
-  const tools = createTools(service,llm);
+  let attachments;
+  try { attachments=ctx.get?.('attachments') ?? ctx.attachments; } catch { /* text-only host */ }
+  const tools = createTools(service,llm,attachments);
   const disposers = tools.map((definition) => ctx.tools.register(definition));
 
   const section = ctx.systemPrompt.section({
