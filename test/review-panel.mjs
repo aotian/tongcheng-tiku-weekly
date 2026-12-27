@@ -11,13 +11,13 @@ import { registerRoutes } from '../lib/router.js';
 import { createTools } from '../lib/tools.js';
 import { reviewPanelGuard } from '../lib/review-panel.js';
 
-async function fixture(t) {
+async function fixture(t, source={}) {
   const root = mkdtempSync(join(tmpdir(), 'weekly-panel-'));
   const reportId = randomUUID();
   mkdirSync(join(root, 'mistakes'));
   const file = join(root, 'mistakes', reportId + '.json');
   const input = {reportId, revision:'test', item:'test'};
-  writeFileSync(file, JSON.stringify({revision:'test',pending:['test'],questions:[],exercises:[]}));
+  writeFileSync(file, JSON.stringify({revision:'test',pending:['test'],questions:[],exercises:[],...source}));
   const routes = new Map();
   const service = {
     status: async()=>({loggedIn:true,isTeacher:true,session:{}}),
@@ -81,7 +81,7 @@ test('protected routes reject invalid proof before review or handwriting; confir
   assert.ok(key && key!==await getKey(await fetch(url)));
   const base={origin,'x-tiku-review':'panel','sec-fetch-site':'same-origin'};
   const good={...base,'x-tiku-panel-key':key};
-  for (const path of ['confirm','handwriting']) {
+  for (const path of ['confirm','handwriting','one-page']) {
     for (const headers of [base,{...good,'x-tiku-panel-key':'bad'},{...good,'x-tiku-review':''},
       {...good,'sec-fetch-site':'cross-site'},{...good,origin:'https://example.org'}])
       assert.equal(await post(headers,path),403);
@@ -101,10 +101,47 @@ if(process.env.WEEKLY_PANEL_CHROME) test('Chrome clicks the actual panel and rec
   t.after(()=>browser.close());
   const page=await browser.newPage();
   await page.goto(url);
-  await page.locator('#mistakeReview summary').click();
+  await page.locator('#mistakeReview > summary').click();
   const result=page.waitForResponse(r=>r.url().endsWith('/mistakes/confirm'));
   await page.getByText('确认',{exact:true}).click();
   assert.equal((await result).status(),200);
   assert.equal(read().reviews.length,1);
   assert.equal(read().audit.length,1);
+});
+
+if(process.env.WEEKLY_PANEL_CHROME) test('teacher edits, approves and downloads a one-page PNG from Chrome',async t=>{
+  const {url,read}=await fixture(t,{subject:'it',grade:'六年级',pending:[],questions:[{
+    number:'1',verdict:'错',topic:'循环边界',stem:'从 1 到 5 共几个整数？',steps:['末项减首项再加 1。'],
+    location:'遗漏了首项。',studentTip:'别忘记算上首项。',plainReason:'列出每个数再数一次。'
+  }]});
+  const {chromium}=createRequire(import.meta.url)(process.env.WEEKLY_PANEL_CHROME);
+  const browser=await chromium.launch({channel:'chrome'});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  page.setDefaultTimeout(15000);
+  await page.goto(url);
+  await page.locator('#mistakeReview > summary').click();
+  const summary=page.getByText('试卷分析一页版',{exact:true});
+  await summary.click();
+  const submit=page.getByText('老师确认并导出 PNG',{exact:true});
+  await submit.waitFor();
+  assert.ok(await submit.isDisabled());
+  await page.getByText('整份审核通过',{exact:true}).click();
+  await page.getByText('已整份审核',{exact:true}).waitFor();
+  await summary.click();
+  const editor=page.locator('#reviewItems details');
+  await editor.getByLabel('教材版本').fill('沪科版');
+  assert.equal(await editor.getByLabel('学生姓名',{exact:false}).inputValue(),'');
+  await editor.getByLabel('学习观察').fill('计算正确，需检查边界。');
+  const before=read();
+  const result=page.waitForResponse(r=>r.url().endsWith('/mistakes/one-page'));
+  await submit.click();
+  assert.equal((await result).status(),200);
+  const image=editor.locator('img');
+  await image.waitFor();
+  assert.equal(await image.evaluate(async img=>{await img.decode();return img.naturalWidth}),2160);
+  const download=page.waitForEvent('download');
+  await editor.getByText('下载一页版 PNG').click();
+  assert.equal((await download).suggestedFilename(),'试卷分析.png');
+  assert.deepEqual(read(),before);
 });
