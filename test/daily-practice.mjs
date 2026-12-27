@@ -313,3 +313,13 @@ test('重置不计错，删除不计次，按评分记录满分判定，未提�
   assert.ok(clean.topics.every((t) => t.wrong === 0));
   assert.deepEqual(clean.reports, []);
 });
+
+test('仅读本班已完成的仅入库原卷，包含复用题，忽略其他班级',async()=>{
+ const {localPapers}=await import('../lib/local-paper-index.js');
+ const store={list:()=>['a','b'].map(classId=>({classId,id:classId,executionStatus:'done'})),load:(user,id)=>{
+   assert.equal(user,'teacher'); assert.equal(id,'a');
+   return {classId:id,commitOnly:true,execution:{status:'done',questionIdMap:{p:'1'}},questions:[{id:'p'},{id:'q',reuseQuestionId:'2'}]};
+ }};
+ assert.deepEqual(localPapers(store,'teacher','a')[0].questions.map(q=>q.id),['1','2']);
+ assert.ok(renderTeacherPage({}).includes('function panelFormula('));
+});
