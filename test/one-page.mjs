@@ -18,7 +18,7 @@ const samples={
     stem:'直角三角形 ABC 中，∠A = 90°，AB = 6，AC = 3。求斜边 BC 的长和三角形的面积。',
     idea:'$BC^2=6^2+3^2=45$，所以 $BC=3\\sqrt{5}$。面积为 $\\frac{1}{2} \\times 6 \\times 3=9$。',
     missed:'把直角边当作了斜边，平方相加时选错了边。',
-    observation:'能列出面积算式。遇到方向不同的三角形，先圈出直角，再找它对面的边，列式就更稳。',
+    observation:'能列出面积算式。遇到方向不同的三角形，先圈出直角，再找它对面的边，最后列式计算就更稳妥了。',
     training:'先画图，再列式',plan:'把三角形转两个方向，各算一次斜边。最后用面积公式验算。'
   },
   english:{
@@ -99,6 +99,25 @@ for(const subject of Object.keys(samples))test('单页草稿与隐私 '+subject,
     mkdirSync(process.env.ONE_PAGE_OUTPUT,{recursive:true});
     copyFileSync(result.pngPath,join(process.env.ONE_PAGE_OUTPUT,samples[subject].title+'.png'));
   }
+});
+for(const count of [7,8])test('数学一页版 '+count+' 行知识地图与 45 字学习观察',async t=>{
+  const {args,record}=await fixture(t,'math');
+  const d={...args.draft,subject:'数学',rows:args.draft.rows.slice(0,count)};
+  const image=record.media['diagram:7'][0].inline;
+  assert.equal([...d.observation].length,45);
+  const html=markup(d,image);
+  assert.equal((html.match(/<tr class=/g)||[]).length,count);
+  assert.match(html,/\.bt\{height:196px\}/);
+  assert.match(html,/\.st\{height:133px\}/);
+  if(!process.env.TC_TEST_REVIEW_SCREENSHOT)return;
+  const png=await renderPng(d,image);
+  assert.equal(png.readUInt32BE(16),2160);
+  assert.equal(png.readUInt32BE(20),3330);
+  if(process.env.ONE_PAGE_OUTPUT){
+    mkdirSync(process.env.ONE_PAGE_OUTPUT,{recursive:true});
+    writeFileSync(join(process.env.ONE_PAGE_OUTPUT,'数学-'+count+'行.png'),png);
+  }
+  if(count===7)await assert.rejects(renderPng({...d,observation:d.observation.repeat(6)},image),/精简/);
 });
 if(process.env.TC_TEST_REVIEW_SCREENSHOT)test('拒绝超长内容及错误公式',async t=>{
   const {args}=await fixture(t,'it');
