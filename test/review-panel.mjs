@@ -1061,3 +1061,75 @@ test('单题复核仅接受题号对应的对象，可读取数值零', async ()
     0,
   );
 });
+
+async function disagreement(overrides = {}, second = '3', third = '2') {
+  const q = {
+    number: '1',
+    stem: '计算 1+1',
+    original: '2',
+    answer: '2',
+    verification: '第一遍计算',
+    verdict: '对',
+    redMark: '无',
+    ...overrides,
+  };
+  const record = { questions: [q], pending: [] };
+  const limit = new AbortController();
+  const blind = [];
+  await triage(
+    record,
+    record,
+    async (rows, mode, opts) => {
+      if (mode !== 'solve') return [{ number: '1', supported: true }];
+      if (opts.independent) {
+        blind.push(...rows);
+        if (third === 'timeout') {
+          limit.abort();
+          return new Promise(() => {});
+        }
+      }
+      return [{ number: '1', answer: opts.independent ? third : second, verification: '独立计算' }];
+    },
+    { signal: limit.signal },
+  );
+  return { q, blind, reasons: record.pending.join('/') };
+}
+test('明确红笔与首答和判定一致，保留不同的复核过程', async () => {
+  const { q, blind, reasons } = await disagreement({ redMark: '√', redAnswer: '2' });
+  assert.equal(q.basis, '依据红笔，复核结果不同');
+  assert.equal(q.first.answer, '2');
+  assert.equal(q.second.answer, '3');
+  assert.equal(reasons, '');
+  assert.equal(blind.length, 0);
+  assert.match((await disagreement({ redMark: '√' })).reasons, /两次验算不一致/);
+  assert.match((await disagreement({ redMark: '×', redAnswer: '2' })).reasons, /红笔/);
+});
+test('无红笔判对独立三验只收到题号题干，支持首答才自动', async () => {
+  const { q, blind, reasons } = await disagreement();
+  assert.deepEqual(blind, [{ number: '1', stem: '计算 1+1' }]);
+  assert.equal(q.basis, '三次验算，两次一致');
+  assert.equal(reasons, '');
+  assert.match((await disagreement({}, '3', '4')).reasons, /两次验算不一致/);
+  assert.equal((await disagreement({ original: '4' })).blind.length, 0);
+});
+test('无红笔错题不三验', async () => {
+  const { blind, reasons } = await disagreement({ verdict: '错', original: '1' });
+  assert.equal(blind.length, 0);
+  assert.match(reasons, /没有红笔，判为错/);
+});
+test('两个结果都与红笔不同留给老师', async () => {
+  const { blind, reasons } = await disagreement({ redAnswer: '4' });
+  assert.match(reasons, /红笔/);
+  assert.equal(blind.length, 0);
+});
+test('三验共享整卷截止信号，超时转人工', async () => {
+  const { q, reasons } = await disagreement({}, '3', 'timeout');
+  assert.match(reasons, /第三次验算未完成/);
+  assert.equal(q.basis, undefined);
+});
+test('首答与学生同错，三验算对不能放过', async () => {
+  const { q, reasons } = await disagreement({ original: '3', answer: '3' }, '2', '2');
+  assert.equal(q.third.answer, '2');
+  assert.equal(q.basis, undefined);
+  assert.match(reasons, /两次验算不一致/);
+});
