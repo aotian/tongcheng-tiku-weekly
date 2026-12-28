@@ -10,7 +10,8 @@ import { WeeklyService } from './lib/service.js';
 import { registerRoutes, PAGE_PATH } from './lib/router.js';
 import { createTools } from './lib/tools.js';
 
-export const inject = {required:['tools', 'webServer', 'credentials', 'systemPrompt'], optional:['llm','attachments']};
+// Desktop Cordis resolves every object key as a mandatory service name.
+export const inject = ['tools', 'webServer', 'credentials', 'systemPrompt'];
 
 export function apply(ctx) {
   const service = new WeeklyService({ credentials: ctx.credentials });
@@ -21,7 +22,7 @@ export function apply(ctx) {
   const disposeRoutes = registerRoutes(ctx, service);
 
   let llm;
-  try { llm=ctx.llm; } catch { /* Older hosts require manual verification. */ }
+  try { llm=ctx.get?.('llm') ?? ctx.llm; } catch { /* Older hosts require manual verification. */ }
   let attachments;
   try { attachments=ctx.get?.('attachments') ?? ctx.attachments; } catch { /* text-only host */ }
   const tools = createTools(service,llm,attachments);
