@@ -230,54 +230,6 @@ window.__ModuleLoader__.load({
     }
 
     function WeeklyPage({ t }) {
-      const [status, setStatus] = React.useState({ kind: 'loading' });
-      const [paperDraft, setPaperDraft] = React.useState(null);
-      const [paperCount, setPaperCount] = React.useState(0);
-      const [error, setError] = React.useState(null);
-
-      const [update, setUpdate] = React.useState(null);
-      const [updateBusy, setUpdateBusy] = React.useState(false);
-      const [updateNote, setUpdateNote] = React.useState('');
-      const runUpdate = React.useCallback(async (apply, silent = false) => {
-        setUpdateBusy(true);
-        setUpdateNote('');
-        try {
-          const response = await fetch('/tiku-weekly/api/update/' + (apply ? 'apply' : 'check'), {
-            method: apply ? 'POST' : 'GET', cache: 'no-store',
-            headers: apply ? { 'X-Tiku-Update': '1' } : {},
-          });
-          const result = await response.json();
-          if (!response.ok) throw new Error(result.message || response.statusText);
-          setUpdate(result);
-          if (result.restartRequired) setUpdateNote(t('restart'));
-          else if (!result.hasUpdate && !silent) setUpdateNote(t('upToDate'));
-        } catch (cause) {
-          if (!silent) setUpdateNote(String(cause.message || cause));
-        } finally { setUpdateBusy(false); }
-      }, [t]);
-      React.useEffect(() => { void runUpdate(false, true); }, [runUpdate]);
-
-      const load = React.useCallback(() => {
-        setStatus({ kind: 'loading' });
-        setError(null);
-        Promise.all([
-          fetch('/tiku-weekly/api/status', { headers: { Accept: 'application/json' } }).then((r) => r.json().then((b) => ({ ok: r.ok, body: b }))),
-          fetch('/tiku-weekly/api/paper/draft', { headers: { Accept: 'application/json' } }).then((r) => r.ok ? r.json() : null).catch(() => null),
-        ])
-          .then(([st, paper]) => {
-            if (!st.ok) throw new Error(st.body?.message ?? st.body?.error ?? 'status failed');
-            setStatus({ kind: 'ready', body: st.body });
-            setPaperDraft(paper?.draft ?? null);
-            setPaperCount(Array.isArray(paper?.drafts) ? paper.drafts.length : (paper?.draft ? 1 : 0));
-          })
-          .catch((cause) => {
-            setStatus({ kind: 'error' });
-            setError(String(cause?.message ?? cause));
-          });
-      }, []);
-
-      React.useEffect(load, [load]);
-
       const openWizard = (pane = '') => {
         let dock = document.getElementById('weekly-course-dock');
         const setHostReserve = (px) => {
@@ -356,71 +308,10 @@ window.__ModuleLoader__.load({
         applyLayout();
       };
 
-      const session = status.kind === 'ready' ? status.body?.session : null;
-      const loggedIn = Boolean(status.kind === 'ready' && status.body?.loggedIn);
-      const who = session?.fullName || session?.username || session?.email;
-
-      const steps = [
-        ['0', t('step0'), t('step0Body')],
-        ['1', t('step1'), t('step1Body')],
-        ['2', t('step2'), t('step2Body')],
-        ['3', t('step3'), t('step3Body')],
-        ['4', t('step4'), t('step4Body')],
-      ];
-
-      return h(
-        'div',
-        { className: 'tkW_panel' },
-        h('style', { key: 'css' }, CSS),
-        h('header', { key: 'head', className: 'tkW_head' }, [
-          h('h1', { key: 'title', className: 'tkW_title' }, t('title')),
-          h('p', { key: 'sub', className: 'tkW_sub' }, t('subtitle')),
-        ]),
-        h('div', { key: 'bar', className: 'tkW_bar' }, [
-          h('span', { key: 'version', className: 'tkW_pill' }, 'v' + (update?.currentVersion || status.body?.currentVersion || '…')),
-          h('button', { key: 'check', type: 'button', className: 'tkW_btn', disabled: updateBusy || update?.restartRequired,
-            onClick: () => runUpdate(false) }, t('checkUpdate')),
-          loggedIn
-            ? h('span', { key: 'who', className: 'tkW_pill tkW_pillOk' }, `${who ?? ''} · ${roleLabel(session?.role)}`)
-            : h('span', { key: 'who', className: 'tkW_pill tkW_pillMuted' }, status.kind === 'loading' ? t('loading') : t('statusIdle')),
-          status.kind === 'ready' && status.body && status.body.loggedIn && !status.body.isTeacher
-            ? h('span', { key: 'role', className: 'tkW_pill tkW_pillWarn' }, t('notTeacher'))
-            : null,
-          h('div', { key: 'btns', className: 'tkW_barBtns' }, [
-            h('button', { key: 'reload', type: 'button', className: 'tkW_btn', onClick: load }, t('reload')),
-            paperDraft
-              ? h('button', { key: 'paper', type: 'button', className: 'tkW_btn', onClick: () => openWizard('p0') }, `${t('openPaper')}（${paperCount || 1}）`)
-              : null,
-            h('button', { key: 'open', type: 'button', className: 'tkW_btn tkW_btnPrimary', onClick: () => openWizard(paperDraft ? 'p0' : '') }, t('openWizard')),
-          ]),
-        ]),
-        update?.hasUpdate && h('div', { className: 'tkW_bar' },
-          h('span', null, t('newVersion') + ' · v' + update.latestVersion),
-          h('button', { type: 'button', className: 'tkW_btn tkW_btnPrimary', disabled: updateBusy || !update.canAutoUpdate,
-            onClick: () => runUpdate(true) }, t('applyUpdate')),
-          !update.canAutoUpdate && h('span', { className: 'tkW_hint' }, t('manual')),
-          h('button', { type: 'button', className: 'tkW_btn', onClick: async () => {
-            try { await navigator.clipboard.writeText(update.repoUrl); setUpdateNote(t('copied')); }
-            catch { setUpdateNote(update.repoUrl); }
-          } }, t('copyUpdate'))),
-        updateNote && h('p', { role: 'status', className: 'tkW_hint' }, updateNote),
-        error ? h('p', { key: 'err', className: 'tkW_err' }, error) : null,
-        h('p', { key: 'hint', className: 'tkW_hint' }, t('openWizardHint')),
-        h(
-          'div',
-          { key: 'steps', className: 'tkW_steps' },
-          steps.map(([num, title, text]) =>
-            h('div', { key: num, className: 'tkW_step' }, [
-              h('span', { key: 'n', className: 'tkW_stepNum' }, num),
-              h('div', { key: 'b', className: 'tkW_stepBody' }, [
-                h('p', { key: 't', className: 'tkW_stepTitle' }, title),
-                h('p', { key: 'x', className: 'tkW_stepText' }, text),
-              ]),
-            ]),
-          ),
-        ),
-        h('p', { key: 'footer', className: 'tkW_hint' }, t('footer')),
-      );
+      return h('div',{style:{display:'flex',flexDirection:'column',width:'100%',height:'100%',minHeight:0}},
+        h('style',null,CSS),
+        h('button',{type:'button',className:'tkW_btn',style:{alignSelf:'flex-end'},onClick:()=>openWizard()},'在对话旁分屏打开'),
+        h('iframe',{title:t('panel'),src:PAGE_PATH,style:{border:0,width:'100%',flex:1,minHeight:0}}));
     }
 
     return {

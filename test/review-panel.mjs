@@ -153,7 +153,7 @@ if (process.env.WEEKLY_PANEL_CHROME)
     t.after(() => browser.close());
     const page = await browser.newPage();
     await page.goto(url);
-    await page.locator('#mistakeReview > summary').click();
+    await page.locator('#reportsOpen').click();
     const result = page.waitForResponse((r) => r.url().endsWith('/mistakes/confirm'));
     await page.getByText('没问题', { exact: true }).click();
     assert.equal((await result).status(), 200);
@@ -186,7 +186,7 @@ if (process.env.WEEKLY_PANEL_CHROME)
     const page = await browser.newPage();
     page.setDefaultTimeout(15000);
     await page.goto(url);
-    await page.locator('#mistakeReview > summary').click();
+    await page.locator('#reportsOpen').click();
     const summary = page.getByText('试卷分析一页版', { exact: true });
     await summary.click();
     const submit = page.getByText('老师确认并导出 PNG', { exact: true });
@@ -411,7 +411,7 @@ if (process.env.WEEKLY_PANEL_CHROME)
       window.clicks = 0;
       document.addEventListener('click', () => window.clicks++, true);
     });
-    await page.locator('#mistakeReview > summary').click();
+    await page.locator('#reportsOpen').click();
     const row = page.locator('#reviewItems>section');
     const approve = row.getByText('全部看完，审核通过', { exact: true });
     await approve.waitFor();
@@ -460,7 +460,7 @@ if (process.env.WEEKLY_PANEL_CHROME)
     const page = await browser.newPage();
     page.setDefaultTimeout(7000);
     await page.goto(url);
-    await page.locator('#mistakeReview > summary').click();
+    await page.locator('#reportsOpen').click();
     await page.locator('.tr-list >summary').last().click();
     const card = page.locator('.tr-card:visible').first();
     const buffer = Buffer.from(read().media['original:1'][0].inline.split(',')[1], 'base64');
@@ -830,7 +830,7 @@ if (process.env.WEEKLY_PANEL_CHROME)
     const page = await browser.newPage({ viewport: { width: 940, height: 1280 }, deviceScaleFactor: 1.5 });
     page.setDefaultTimeout(7000);
     await page.goto(url);
-    await page.locator('#mistakeReview > summary').click();
+    await page.locator('#reportsOpen').click();
     const row = page.locator('#reviewItems>section');
     const first = row.locator('.tr-card').first();
     await first.getByText('查看解法', { exact: true }).click();
@@ -1015,7 +1015,7 @@ if (process.env.WEEKLY_PANEL_CHROME)
     const page = await browser.newPage();
     page.setDefaultTimeout(6000);
     await page.goto(url);
-    await page.locator('#mistakeReview > summary').click();
+    await page.locator('#reportsOpen').click();
     const select = page.getByLabel('本班原卷');
     await select.selectOption('batch001');
     await page.getByText(/当前模型看不了图，影响 1 题/).waitFor();
@@ -1023,7 +1023,7 @@ if (process.env.WEEKLY_PANEL_CHROME)
     assert.equal(read().approvedAt, null);
     assert.ok(read().media['original:22(2)']);
     await page.reload();
-    await page.locator('#mistakeReview > summary').click();
+    await page.locator('#reportsOpen').click();
     assert.equal(await select.inputValue(), 'batch001');
   });
 
