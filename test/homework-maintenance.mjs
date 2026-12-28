@@ -109,3 +109,24 @@ test('teacher panel script parses with a single confirmation dialog', () => {
   assert.match(html,/id="hwConsent"/);
   for (const script of html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)) new Function(script[1]);
 });
+
+test('roster reads only the selected class and roster, without maintenance previews', async t=>{
+  const sut=Object.create(service);
+  sut.assertClassUsable=async (_,__,___,id)=>assert.equal(id,classId);
+  const paths=[];
+  let match=true;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const u=new URL(url);
+    paths.push([opts.method||'GET',u.pathname]);
+    if(u.pathname.endsWith('/homework')){
+      assert.equal(u.searchParams.get('class_id'),'eq.'+classId);
+      return Response.json(match?[{id:homeworkId,class_id:classId}]:[]);
+    }
+    return Response.json({students:[]});
+  });
+  await sut.homeworkRoster(target);
+  assert.deepEqual(paths,[['GET','/sb/rest/v1/homework'],['GET','/api/teacher/homework-v2/'+homeworkId+'/roster']]);
+  match=false;
+  await assert.rejects(sut.homeworkRoster(target),/找不到该班级/);
+  assert.equal(paths.length,3);
+});

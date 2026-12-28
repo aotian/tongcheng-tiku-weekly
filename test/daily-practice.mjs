@@ -275,14 +275,15 @@ if (process.env.DAILY_PANEL_OUTPUT)
         'class-students': { students: [student] },
       };
       return route.fulfill({
-        json: data[path] || { courses: [], plans: [], lessons: [], cards: [], tasks: [] },
+        json: data[path] || { rows: [], courses: [], plans: [], lessons: [], cards: [], tasks: [] },
       });
     });
     await page.goto('https://fixture.invalid/');
     page.setDefaultTimeout(5000);
     await page.click('#dailyOpen');
-    await page.selectOption('#dpClass', 'g');
+    await page.selectOption('#selClass', 'g');
     await page.waitForFunction(() => document.querySelector('#dpSubject').value === '数学');
+    await page.click('#dpSettings');
     await page.fill('#dpSubject', '英语');
     assert.equal(await page.inputValue('#dpSubject'), '英语');
     await page.fill('#dpSubject', '数学');
@@ -324,6 +325,7 @@ if (process.env.DAILY_PANEL_OUTPUT)
     await page.click('#dpSuggest');
     await dialog.getByText('暂无错题记录，以下按可选题数量推荐').waitFor();
     await dialog.getByText('上一步，选学生').click();
+    if (!(await page.isVisible('#dpSubject'))) await page.click('#dpSettings');
     await page.fill('#dpSubject', '数学');
     await page.click('#dpSuggest');
     await dialog.getByText('12 月试卷 错 2 题').waitFor();

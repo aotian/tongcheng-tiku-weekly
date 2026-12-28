@@ -14,6 +14,7 @@ if (process.env.WEEKLY_PANEL_CHROME)
       writes = [];
     page.on('pageerror', (e) => errors.push(e.message));
     let mode = 'normal';
+    const requests = [];
     const report = {
       topicChoices: {},
       causeOptions: [],
@@ -42,26 +43,48 @@ if (process.env.WEEKLY_PANEL_CHROME)
         key = url.pathname.split('/api/')[1];
       if (!key)
         return route.fulfill({ contentType: 'text/html', body: renderTeacherPage({ panelKey: 'mock' }) });
-      if (req.method() !== 'GET' && !(key === 'homework/delete' && req.postDataJSON().confirm === false))
+      requests.push(key);
+      if (req.method() !== 'GET' && !(key === 'daily' && req.postDataJSON().action === 'subjects'))
         writes.push(key);
       if (key === 'classes' && mode === 'badClasses') return route.fulfill({ status: 500, json: {} });
       if (key === 'mistakes/reviews' && mode === 'error') return route.fulfill({ status: 500, json: {} });
       const empty = mode === 'empty';
       const data = {
-        status: { loggedIn: true, isTeacher: true, session: { role: 'teacher', fullName: '演示教师' } },
-        classes: { classes: [{ id: 'g', name: '九年级数学 · 周六班', ownedByMe: true, subject: '数学' }] },
+        status: {
+          loggedIn: true,
+          isTeacher: true,
+          session: { userId: 'tester', role: 'teacher', fullName: '演示教师' },
+        },
+        classes: {
+          classes:
+            mode === 'many'
+              ? Array.from({ length: 12 }, (_, i) => ({ id: 'g' + i, name: '班' + i }))
+              : [{ id: 'g', name: '九年级数学 · 周六班', ownedByMe: true, subject: '数学' }],
+        },
         'my-courses': { courses: [{ id: 'c', title: '数学复习' }] },
         'class-students': { students: [{ id: 's', full_name: '示例学员' }] },
         topics: { topics: [{ id: 12, name: '图形与面积' }] },
         plans: { plans: [{ id: 'plan', name: '本学期' }] },
         chapters: { chapters: [] },
-        'homework-list': { rows: [{ id: 'd', engine: 2, title: '每日练习 3 · 相似三角形' }] },
-        'homework/delete': {
-          status: empty ? 'draft' : 'published',
-          recipient_count: 1,
-          submitted_count: 0,
-          publish_type: 'targeted',
-          class_name: '周六班',
+        'homework-list': {
+          rows: [1, 2, 3, 4].map((id) => ({
+            id: String(id),
+            engine: 2,
+            title: '每日练习 ' + id + ' · 相似三角形',
+            status: empty ? 'draft' : 'published',
+            publish_type: 'targeted',
+            due_date: new Date(Date.now() + 86400000).toISOString(),
+          })),
+        },
+        'homework/roster': {
+          students: [
+            {
+              submission_status: url.searchParams.get('homeworkId') === '1' ? 'submitted' : null,
+              effective_due_at: new Date(
+                Date.now() + [0, 1, -4, 1, -2][Number(url.searchParams.get('homeworkId'))] * 86400000,
+              ).toISOString(),
+            },
+          ],
         },
         'mistakes/reviews': empty ? [{ ...report, approvedAt: '2026-01-01' }] : [report],
         'paper/draft': {
@@ -82,11 +105,28 @@ if (process.env.WEEKLY_PANEL_CHROME)
     });
     const reload = async () => {
       await page.goto('https://demo.invalid/');
-      await page.locator('#todos').filter({ hasNotText: '正在读取' }).waitFor();
+      await page.locator('#todos[data-ready=true]').waitFor();
     };
     await reload();
-    assert.equal(await page.locator('.wbRow').count(), 3);
+    assert.equal(await page.locator('.wbRow').count(), 4);
+    assert.equal(requests.filter((k) => /delete|reset/.test(k)).length, 0);
+    assert.match(await page.innerText('#todos'), /每日练习 4 .*已过截止/s);
+    assert.doesNotMatch(await page.innerText('#todos'), /每日练习 [12]/);
+    assert.equal(requests.filter((k) => k === 'homework/roster').length, 4);
     assert.equal(await page.locator('#desk .primary:visible').count(), 1);
+    await page.click('#btnRefresh');
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#todos').dataset.ready === 'true' &&
+        document.querySelectorAll('.wbRow').length === 4,
+    );
+    await page.waitForFunction(
+      () =>
+        performance.getEntriesByType('resource').filter((r) => r.name.includes('homework/roster')).length ===
+        8,
+    );
+    assert.equal(requests.filter((k) => /delete|reset/.test(k)).length, 0);
+    requests.splice(0, requests.indexOf('status', 1));
     await page.focus('#rail [data-view=tools]');
     await page.keyboard.press('Enter');
     await page.locator('#tools').waitFor();
@@ -107,7 +147,12 @@ if (process.env.WEEKLY_PANEL_CHROME)
       })) {
         await page.click('#rail [data-view=' + id + ']');
         if (id === 'report') await page.waitForSelector('#reviewItems article');
-        if (id === 'today') await page.waitForSelector('.wbRow');
+        if (id === 'today') await page.waitForSelector('#todos[data-ready=true] .wbRow');
+        if (id === 'daily') {
+          assert.ok(await page.isVisible('#dpStudent'));
+          assert.equal(await page.isVisible('#dpSubject'), false);
+          assert.match(await page.innerText('#dpSettings'), /沪教版/);
+        }
         const snapshot = async (label) => {
           await page.evaluate(() => window.scrollTo(0, 0));
           assert.equal(
@@ -144,7 +189,7 @@ if (process.env.WEEKLY_PANEL_CHROME)
                   getComputedStyle(b).backgroundColor ===
                   getComputedStyle(b.closest('#tools').querySelector('#goCopy')).backgroundColor,
               ),
-            false,
+            true,
           );
         await snapshot(title);
         if (id === 'week') {
@@ -160,7 +205,15 @@ if (process.env.WEEKLY_PANEL_CHROME)
         }
       }
     }
+    assert.equal(requests.filter((k) => k === 'homework/roster').length, 4);
     await page.selectOption('#selClass', 'g');
+    assert.equal(await page.inputValue('#paperClass'), 'g');
+    await page.click('#rail [data-view=paper]');
+    for (const key of ['paperClass', 'paperDue', 'paperStudentQuery'])
+      assert.equal(await page.isVisible('#' + key), false);
+    await page.check('#paperSend');
+    assert.ok(await page.isVisible('#paperDue'));
+    await page.click('#rail [data-view=tools]');
     await page.click('#goCopy');
     assert.equal(await page.inputValue('#mode'), 'chain-copy');
     await page.selectOption('#selCourse', 'c');
@@ -168,14 +221,26 @@ if (process.env.WEEKLY_PANEL_CHROME)
     await page.selectOption('#lessonTopicIdChoice', '12');
     assert.equal(await page.inputValue('#lessonTopicId'), '12');
     await page.click('[data-pane=p3]');
+    assert.equal(await page.locator('#p3>details[open]').count(), 1);
+    await page.click('#taskStateB');
+    assert.equal(await page.isVisible('#hwPenalty'), false);
+    await page.selectOption('#hwLate', 'allow_penalty');
+    assert.ok(await page.isVisible('#hwPenalty'));
     await page.selectOption('#hwPublishType', 'targeted');
     await page.check('.names input');
     assert.equal(await page.inputValue('#hwAssigned'), 's');
+    await page.click('#taskStateD');
     await page.selectOption('#taskType', 'exam');
     assert.equal(await page.inputValue('#taskRef'), '');
     mode = 'empty';
     await reload();
     assert.match(await page.innerText('#todos'), /今天没有要处理的事/);
+    assert.equal(await page.inputValue('#selClass'), 'g');
+    mode = 'many';
+    requests.length = 0;
+    await reload();
+    assert.match(await page.innerText('#todos'), /请选择班级查看练习/);
+    assert.equal(requests.filter((k) => k === 'homework-list').length, 10);
     mode = 'error';
     await reload();
     assert.match(await page.innerText('#todos'), /报告读取失败/);
