@@ -1188,7 +1188,7 @@ test('连等式逐段用精确有理数比较，任何错误都不采用末值',
 });
 test('带单位、变量、文字的剩余歧义交给模型，纯数字不同直接否定', async () => {
   for (const [a, b] of [
-    ['4米', '5米'],
+    ['4米', '长度为4米'],
     ['x=3', '4'],
     ['答案为4', '4'],
   ])
@@ -1216,4 +1216,53 @@ test('近似值无授权、连等式错误时不允许模型、红笔或三验�
       assert.deepEqual(blind, []);
     }
   }
+});
+
+test('同单位同变量精确比较，不交模型', async () => {
+  for (const [a, b] of [
+    ['4.4米', '44米'],
+    ['x=2', 'x=3'],
+    ['BC=4.4m', 'BC=44米'],
+  ])
+    assert.equal(equivalent({}, a, b), false);
+  assert.equal(equivalent({}, '4.40米', '4.4m'), true);
+  const q = { number: '1', stem: '长是多少米', answer: '4.4米', original: '4.4米', verdict: '对' },
+    modes = [];
+  await triage({ questions: [q], pending: [] }, { questions: [q] }, async (rows, mode) => {
+    modes.push(mode);
+    return [{ number: '1', answer: '44米', verification: '独立计算' }];
+  });
+  assert.deepEqual(modes, ['solve', 'solve']);
+  assert.ok(q.disputed);
+});
+test('根式系数与解数', () => {
+  assert.equal(equivalent({}, '√2', '√2或5√2'), false);
+  assert.equal(equivalent({}, '5√2/2或√2', '√2与5×√2/2'), true);
+  assert.equal(equivalent({}, '5√2/2', '5√2'), false);
+});
+test('根式化简和分母有理化保留正负号', () => {
+  for (const [a, b] of [
+    ['2√3', '√12'],
+    ['√2/2', '1/√2'],
+    ['\\frac{1}{\\sqrt{2}}', '√2/2'],
+    ['-√4', '-2'],
+  ])
+    assert.equal(equivalent({}, a, b), true);
+  for (const [a, b] of [
+    ['-√12', '2√3'],
+    ['√2/2', '√2'],
+    ['1/√0', '0'],
+  ])
+    assert.notEqual(equivalent({}, a, b), true);
+});
+test('只在求比时比较分数和比，不能倒置', () => {
+  const q = { stem: '求两个三角形的面积比' };
+  assert.equal(equivalent(q, '√2:2', '√2/2'), true);
+  assert.equal(equivalent(q, '1：2', '1/2'), true);
+  assert.equal(equivalent(q, '1:2', '2:1'), false);
+  assert.equal(equivalent({ stem: '比赛比分' }, '1:2', '1/2'), false);
+});
+test('多段不等式换序保留边界', () => {
+  assert.equal(equivalent({}, 'x<-1或x>2', 'x>2或x<-1'), true);
+  assert.equal(equivalent({}, 'x<-1或x>2', 'x≥2或x<-1'), false);
 });
