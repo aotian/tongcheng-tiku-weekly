@@ -78,7 +78,7 @@ async function fixture(t, source = {}) {
         body: JSON.stringify(input),
       })
     ).status;
-  return { origin, url, post, read: () => JSON.parse(readFileSync(file)) };
+  return { service, origin, url, post, read: () => JSON.parse(readFileSync(file)) };
 }
 
 test('desktop and browser fallbacks require the issuing page, host and allowed origin', () => {
@@ -362,10 +362,10 @@ async function simulated(t, multi = false) {
     { agent: { options: { provider: 'mock', model: 'mock' }, session: { id: 'mock' } } },
   );
   assert.ok(result.ok, JSON.stringify(result));
-  assert.equal(images, multi ? 35 : 34);
+  assert.equal(images, multi ? 33 : 34);
   assert.deepEqual(
     blind,
-    questions.map(({ number, stem }) => ({ number, stem })),
+    questions.filter((q) => !multi || q.number !== '4').map(({ number, stem }) => ({ number, stem })),
   );
   const read = () => JSON.parse(readFileSync(join(root, 'mistakes', reportId + '.json')));
   return { read, service, reportId, record };
@@ -598,7 +598,7 @@ test('只入题库的同校原卷读图，草稿与题库双重匹配，跨校�
     load: () => ({
       ...paper,
       commitOnly: true,
-      questions: [{ id: 'a', content: '如图，求面积' }],
+      questions: [{ id: 'a', originalNo: '1', content: '如图，求面积' }],
       execution: { status: 'done', questionIdMap: { a: 'q1' } },
     }),
   };
@@ -841,3 +841,203 @@ if (process.env.WEEKLY_PANEL_CHROME)
       .evaluate((img) => img.decode());
     if (process.env.MATH_SHOT) await row.screenshot({ path: process.env.MATH_SHOT });
   });
+
+test('原卷按 originalNo 和公共题干交叉核对，图号不明保留选择', async () => {
+  const { matchPaper, chooseFigures, matchesStem } = await import('../lib/paper-match.js');
+  const paper = { questions: [{ number: '19', stem: '如图，点 A 的坐标为 (−1,4)，函数值为 $2$。' }] };
+  const q = { number: '19(2)①', stem: '如图，点A的坐标为(-1,4)，函数值为2。\n（2）① 观察图2求解。' };
+  assert.equal(matchPaper(q, paper), paper.questions[0]);
+  assert.equal(matchPaper({ ...q, number: '22(2)' }, paper), undefined);
+  assert.equal(matchPaper({ ...q, stem: q.stem.replace('-1', '1') }, paper), undefined);
+  assert.equal(matchesStem('求直角三角形的高', '求长方形的周长'), false);
+  const figures = [{ caption: '图1' }, { caption: '图2' }];
+  assert.deepEqual(chooseFigures(q, figures), [figures[1]]);
+  assert.deepEqual(chooseFigures(q, ['a', 'b']), ['a', 'b']);
+});
+test('审核时选不同标题批次，重新核对关联小问，自动补图，不覆盖人工疑问', async (t) => {
+  const { rematch } = await import('../lib/mistake-rematch.js');
+  const { candidates } = await import('../lib/mistake-originals.js');
+  const stem = '如图，求正方形的面积。';
+  const draft = {
+    id: 'only',
+    classId: 'g',
+    title: '外部录入',
+    executionStatus: 'done',
+    commitOnly: true,
+    execution: { status: 'done', destination: 'school', questionIdMap: { a: 'id' } },
+    questions: [{ id: 'a', originalNo: '22', content: stem }],
+  };
+  const seen = [];
+  const solve = async (rows, mode, { images }) =>
+    rows.map(({ number }) => {
+      if (mode === 'solve') {
+        seen.push([number, images.get(number).length]);
+        return { number, answer: '8', verification: '模拟验算结果一致' };
+      }
+      return { number, supported: true };
+    });
+  solve.images = async () => true;
+  const service = {
+    reviewSolver: () => solve,
+    assertClassUsable: async () => ({ schoolId: 'school' }),
+    paperIntake: { store: { list: () => [draft], load: () => draft } },
+  };
+  const ctx = { userId: 't', host: 'https://example.invalid', token: 'mock' };
+  let multi = false;
+  const base = 'https://upload.tongchengweilai.com/question-images/';
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    String(url).includes('/question-images/')
+      ? new Response('mock', { headers: { 'content-type': 'image/png' } })
+      : Response.json({
+          schoolId: 'school',
+          items: [
+            {
+              owner_scope: 'school',
+              school_id: 'school',
+              id: 'id',
+              content: stem,
+              images: multi ? [base + '1.png', base + '2.png'] : [base + '1.png'],
+            },
+          ],
+        }),
+  );
+  const number = '22(2)';
+  const record = {
+    title: '不同标题',
+    classId: 'g',
+    reviews: [],
+    pending: ['第22(2)题原题图待核对', '第22(2)题：老师要求修改'],
+    questions: [
+      { number, stem: stem + '\n(2) 求边长。', original: '6', answer: '8', verdict: '错', redMark: '×' },
+      { number: '22(3)', stem: '其他内容', verdict: '错' },
+    ],
+  };
+  assert.equal(candidates(service, 't', 'g')[0].draftId, 'only');
+  const run = (edit) => rematch(service, ctx, record, edit, () => {});
+  await run({ edit: 'paper', draftId: 'only' });
+  assert.deepEqual(seen, [[number, 1]]);
+  assert.equal(record.draftId, 'only');
+  assert.ok(record.media['original:' + number]);
+  assert.ok(record.pending.includes('第22(2)题：老师要求修改'));
+  assert.ok(record.pending.includes('第22(3)题：原卷题号或题干未核实'));
+  assert.ok(!record.pending.includes('第22(2)题原题图待核对'));
+  multi = true;
+  await run({ edit: 'paper', draftId: 'only' });
+  assert.equal(record.questions[0].bankChoices.length, 2);
+  await run({ edit: 'figure', number, image: 1 });
+  assert.equal(record.media['original:' + number][0].url, base + '2.png');
+  assert.equal(seen.length, 2);
+  solve.images = async () => false;
+  multi = false;
+  await run({ edit: 'paper', draftId: 'only' });
+  assert.deepEqual(record.visionBlocked, [number]);
+  assert.equal(seen.length, 2);
+});
+test('红笔勾叉和答案均填无时不产生批改依据', async () => {
+  const { triage } = await import('../lib/mistake-triage.js');
+  const r = {
+    pending: [],
+    questions: [
+      {
+        number: '1',
+        verdict: '错',
+        redMark: '无',
+        redAnswer: '无',
+        stem: '如图求高',
+        answer: '2',
+        original: '1',
+      },
+    ],
+  };
+  await triage(r, r, async () => []);
+  assert.ok(r.pending.some((p) => p.includes('没有红笔')));
+  assert.equal(r.questions[0].basis, undefined);
+});
+
+if (process.env.WEEKLY_PANEL_CHROME)
+  test('Chrome 选本班原卷后自动复核，重开面板记住选择，显示图片能力限制', async (t) => {
+    const stem = '如图，正方形边长 2，求面积。';
+    const { url, read, service } = await fixture(t, {
+      classId: 'g',
+      subject: 'math',
+      title: '核对样卷',
+      pending: ['第22(2)题原题图待核对'],
+      questions: [
+        {
+          number: '22(2)',
+          stem,
+          verdict: '错',
+          answer: '4',
+          original: '2',
+          redMark: '×',
+          steps: ['边长相乘。'],
+          causes: ['计算错误'],
+        },
+      ],
+    });
+    const draft = {
+      id: 'batch001',
+      classId: 'g',
+      executionStatus: 'done',
+      commitOnly: true,
+      title: '录入样卷',
+      questions: [{ id: 'a', originalNo: '22', content: stem }],
+      execution: { status: 'done', questionIdMap: { a: 'bankid' } },
+    };
+    Object.assign(service.paperIntake.store, { list: () => [draft], load: () => draft });
+    service.requireTeacher = async () => ({ userId: 'test', host: 'https://fixture.test', token: 'mock' });
+    service.assertClassUsable = async () => ({ schoolId: 'school' });
+    const solve = async (rows) => rows.map(({ number }) => ({ number, supported: true }));
+    solve.images = async () => false;
+    service.reviewSolver = () => solve;
+    const fetch = globalThis.fetch;
+    t.mock.method(globalThis, 'fetch', async (url, opts) => {
+      const u = new URL(url);
+      if (u.hostname === '127.0.0.1') return fetch(url, opts);
+      if (u.hostname === 'upload.tongchengweilai.com')
+        return new Response('mock', { headers: { 'content-type': 'image/png' } });
+      return Response.json({
+        schoolId: 'school',
+        items: [
+          {
+            id: 'bankid',
+            school_id: 'school',
+            owner_scope: 'school',
+            content: stem,
+            images: ['https://upload.tongchengweilai.com/question-images/22.png'],
+          },
+        ],
+      });
+    });
+    const { chromium } = createRequire(import.meta.url)(process.env.WEEKLY_PANEL_CHROME);
+    const browser = await chromium.launch({ channel: 'chrome' });
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    page.setDefaultTimeout(6000);
+    await page.goto(url);
+    await page.locator('#mistakeReview > summary').click();
+    const select = page.getByLabel('本班原卷');
+    await select.selectOption('batch001');
+    await page.getByText(/当前模型看不了图，影响 1 题/).waitFor();
+    assert.equal(read().draftId, 'batch001');
+    assert.equal(read().approvedAt, null);
+    assert.ok(read().media['original:22(2)']);
+    await page.reload();
+    await page.locator('#mistakeReview > summary').click();
+    assert.equal(await select.inputValue(), 'batch001');
+  });
+
+test('盲算隔离不同大题的图片，同一大题小问可以一起验算', async () => {
+  const rows = ['1', '2', '19(1)', '19(2)①', '22(2)'].map((number) => ({ number }));
+  const groups = [];
+  await batches(
+    rows,
+    async (part) => {
+      groups.push(part.map((q) => q.number));
+      return part.map((q) => ({ ...q, answer: '2', verification: '1+1=2' }));
+    },
+    'solve',
+    { signal: AbortSignal.timeout(2000), images: new Map(rows.slice(2).map((q) => [q.number, [{}]])) },
+  );
+  assert.deepEqual(groups, [['1', '2'], ['19(1)', '19(2)①'], ['22(2)']]);
+});
