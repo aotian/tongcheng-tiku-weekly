@@ -304,6 +304,12 @@ if (process.env.DAILY_PANEL_OUTPUT)
     fixtureReport();
     m.assignments[0].status = 'published';
     m.assignments[2].status = 'closed';
+    await dialog.getByText('上一步，选学生').click();
+    assert.equal(await page.inputValue('#dpStudent'), 's');
+    await page.click('#dpSuggest');
+    await dialog.getByText('暂无错题记录，以下按可选题数量推荐').waitFor();
+    await dialog.getByText('上一步，选学生').click();
+    await page.fill('#dpSubject', '数学');
     await page.click('#dpSuggest');
     await dialog.getByText('12 月试卷 错 2 题').waitFor();
     assert.equal(await dialog.locator('details[open]').count(), 0);

@@ -421,6 +421,7 @@ if (process.env.WEEKLY_PANEL_CHROME)
     await row.evaluate(async (el) => Promise.all([...el.querySelectorAll('img')].map((img) => img.decode())));
     if (process.env.REVIEW_SHOT) await row.screenshot({ path: process.env.REVIEW_SHOT });
     for (let i = 0; i < 6; i++) {
+      assert.equal(await row.locator('article:visible').count(),1);
       const card = row.locator('article:visible').first();
       if (i === 1) await card.locator('input[type=radio]').first().click();
       const response = page.waitForResponse((r) => r.url().endsWith('/mistakes/confirm'));
