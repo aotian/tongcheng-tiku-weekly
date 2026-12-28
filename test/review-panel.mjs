@@ -1041,3 +1041,23 @@ test('盲算隔离不同大题的图片，同一大题小问可以一起验算',
   );
   assert.deepEqual(groups, [['1', '2'], ['19(1)', '19(2)①'], ['22(2)']]);
 });
+
+test('单题复核仅接受题号对应的对象，可读取数值零', async () => {
+  const engine = reviewer(
+    {
+      prepareCall: async () => ({
+        config: {},
+        async *stream() {
+          yield { type: 'text-delta', text: JSON.stringify({ number: 1, verification: '1-1=0', answer: 0 }) };
+        },
+      }),
+    },
+    { agent: { options: {}, session: { id: 'test' } } },
+  );
+  const res = await batches([{ number: '1' }], engine, 'solve', { signal: AbortSignal.timeout(1000) });
+  assert.equal(res.get('1').answer, '0');
+  assert.equal(
+    (await batches([{ number: '2' }], engine, 'solve', { signal: AbortSignal.timeout(1000) })).size,
+    0,
+  );
+});
