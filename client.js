@@ -229,203 +229,201 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function WeeklyPage({ t }) {
-      const [status, setStatus] = React.useState({ kind: 'loading' });
-      const [paperDraft, setPaperDraft] = React.useState(null);
-      const [paperCount, setPaperCount] = React.useState(0);
-      const [error, setError] = React.useState(null);
-
-      const [update, setUpdate] = React.useState(null);
-      const [updateBusy, setUpdateBusy] = React.useState(false);
-      const [updateNote, setUpdateNote] = React.useState('');
-      const runUpdate = React.useCallback(async (apply, silent = false) => {
-        setUpdateBusy(true);
-        setUpdateNote('');
-        try {
-          const response = await fetch('/tiku-weekly/api/update/' + (apply ? 'apply' : 'check'), {
-            method: apply ? 'POST' : 'GET', cache: 'no-store',
-            headers: apply ? { 'X-Tiku-Update': '1' } : {},
-          });
-          const result = await response.json();
-          if (!response.ok) throw new Error(result.message || response.statusText);
-          setUpdate(result);
-          if (result.restartRequired) setUpdateNote(t('restart'));
-          else if (!result.hasUpdate && !silent) setUpdateNote(t('upToDate'));
-        } catch (cause) {
-          if (!silent) setUpdateNote(String(cause.message || cause));
-        } finally { setUpdateBusy(false); }
-      }, [t]);
-      React.useEffect(() => { void runUpdate(false, true); }, [runUpdate]);
-
-      const load = React.useCallback(() => {
-        setStatus({ kind: 'loading' });
-        setError(null);
-        Promise.all([
-          fetch('/tiku-weekly/api/status', { headers: { Accept: 'application/json' } }).then((r) => r.json().then((b) => ({ ok: r.ok, body: b }))),
-          fetch('/tiku-weekly/api/paper/draft', { headers: { Accept: 'application/json' } }).then((r) => r.ok ? r.json() : null).catch(() => null),
-        ])
-          .then(([st, paper]) => {
-            if (!st.ok) throw new Error(st.body?.message ?? st.body?.error ?? 'status failed');
-            setStatus({ kind: 'ready', body: st.body });
-            setPaperDraft(paper?.draft ?? null);
-            setPaperCount(Array.isArray(paper?.drafts) ? paper.drafts.length : (paper?.draft ? 1 : 0));
-          })
-          .catch((cause) => {
-            setStatus({ kind: 'error' });
-            setError(String(cause?.message ?? cause));
-          });
-      }, []);
-
-      React.useEffect(load, [load]);
-
-      const openWizard = (pane = '') => {
-        let dock = document.getElementById('weekly-course-dock');
-        const setHostReserve = (px) => {
-          document.documentElement.style.setProperty('--tkw-dock-reserve', px > 0 ? `${px}px` : '0px');
-          document.body.classList.toggle('weekly-split', px > 0);
-        };
-        const applyLayout = () => {
-          if (!dock || dock.hidden) {
-            setHostReserve(0);
-            return;
-          }
-          const { topInset, leftSidebar, vw } = computeDockMetrics();
-          const expanded = dock.dataset.expanded === '1';
-          const centerWidth = Math.max(320, vw - leftSidebar);
-          // Reserve space for the chat composer when split mode fits (>= 360px left for chat);
-          // otherwise cleanly cover only the center pane so the send button is never half-clipped.
-          const minChatWidth = 360;
-          const canSplitSideBySide = !expanded && (centerWidth - 420 >= minChatWidth);
-          let targetWidth;
-          if (expanded) {
-            targetWidth = Math.min(centerWidth, 980);
-          } else if (canSplitSideBySide) {
-            targetWidth = Math.min(Math.max(420, Math.round(centerWidth * 0.48)), centerWidth - minChatWidth);
-          } else {
-            targetWidth = centerWidth;
-          }
-          dock.style.top = `${topInset}px`;
-          dock.style.right = '0px';
-          dock.style.width = `${Math.max(320, targetWidth)}px`;
-          setHostReserve(canSplitSideBySide ? targetWidth : 0);
-        };
-        if (!dock) {
-          dock = document.createElement('aside');
-          dock.id = 'weekly-course-dock';
-          dock.setAttribute('aria-label', t('panel'));
-          const style = document.createElement('style');
-          style.textContent = `
+    // DSH can keep a second, hidden main slot mounted. Only the visible slot
+    // owns the workspace. Moving the live surface preserves unsaved form state.
+    const slots = new Set();
+    let workspace;
+    function createWorkspace(t) {
+      const dock = document.createElement('aside');
+      dock.id = 'weekly-course-dock';
+      dock.hidden = true;
+      const style = document.createElement('style');
+      style.textContent =
+        CSS +
+        `
             :root { --weekly-width: 44vw; --tkw-dock-reserve: 0px; }
-            body.weekly-split #root, body.weekly-split #app { box-sizing:border-box; padding-right:var(--tkw-dock-reserve, 0px) !important; transition:padding-right .15s ease; }
-            #weekly-course-dock { position:fixed; inset:0 var(--weekly-right-rail, 64px) 0 auto; width:var(--weekly-width); z-index:40; background:var(--tc-bg-canvas); display:flex; flex-direction:column; border-left:1px solid var(--tc-border); border-top:1px solid var(--tc-border); box-shadow:-4px 0 18px rgba(0,0,0,.08); max-width:100vw; }
-            #weekly-course-dock[hidden] { display:none; }
-            #weekly-course-dock .tkW_dockBar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 10px; border-bottom:1px solid var(--tc-border); background:var(--tc-bg-surface); -webkit-app-region:no-drag; }
-            #weekly-course-dock .tkW_dockBar button { padding:4px 10px; font-size:12px; border:1px solid var(--tc-border); border-radius:6px; background:var(--tc-bg-canvas); color:var(--tc-text-1); cursor:pointer; }
-            #weekly-course-dock iframe { width:100%; flex:1; border:0; min-height:0; }
+            body.weekly-split #root, body.weekly-split #app { box-sizing:border-box; padding-right:var(--tkw-dock-reserve, 0px) !important; }
+            #weekly-course-dock {position:fixed; inset:0 var(--weekly-right-rail, 64px) 0 auto; max-width:100vw; z-index:40; display:flex; flex-direction:column; background:var(--tc-bg-surface);color:var(--tc-text-1);border-left:1px solid var(--tc-border);box-shadow:-4px 0 18px #0001}
+            #weekly-course-dock[hidden],.tkW_panel [hidden],#weekly-course-dock [hidden]{display:none!important}
+            .tkW_panel.tkW_main{height:100dvh;overflow:hidden;gap:0;padding:0}
+            .tkW_actions{display:flex;flex:none;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;background:var(--tc-bg-surface);border-bottom:1px solid var(--tc-border);padding:9px 14px}
+            .tkW_actions,.tkW_actions button,.tkW_surface,.tkW_surface button{-webkit-app-region:no-drag;app-region:no-drag}
+            .tkW_actions .tkW_btn{flex:none;font-weight:600;border:1px solid var(--tc-border-strong);background:var(--tc-bg-canvas)}
+            .tkW_actions .tkW_split{background:#b84e06;color:white;border-color:#b84e06;padding:8px 15px}
+            .tkW_actions button:focus-visible,.tkW_surface button:focus-visible{outline:2px solid var(--tc-accent);outline-offset:2px}
+            .tkW_surface,.tkW_mount{position:relative;min-width:0;min-height:0;flex:1;display:flex;flex-direction:column}
+            .tkW_surface iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+            .tkW_status{position:absolute;inset:0;display:flex;gap:14px;align-items:center;justify-content:center;flex-direction:column;font-size:15px;background:var(--tc-bg-canvas);color:var(--tc-text-2)}
           `;
-          const bar = document.createElement('div');
-          bar.className = 'tkW_dockBar';
-          const hide = document.createElement('button');
-          hide.type = 'button';
-          hide.textContent = t('hideWizard');
-          hide.onclick = () => {
-            dock.hidden = true;
-            setHostReserve(0);
-          };
-          const toggleWide = document.createElement('button');
-          toggleWide.type = 'button';
-          toggleWide.textContent = t('expandDock');
-          toggleWide.onclick = () => {
-            const next = dock.dataset.expanded === '1' ? '0' : '1';
-            dock.dataset.expanded = next;
-            toggleWide.textContent = next === '1' ? t('compactDock') : t('expandDock');
-            applyLayout();
-          };
-          bar.append(hide, toggleWide);
-          const frame = document.createElement('iframe');
-          frame.title = t('openWizard');
-          frame.src = pane ? `${PAGE_PATH}?pane=${encodeURIComponent(pane)}` : PAGE_PATH;
-          dock.append(style, bar, frame);
-          document.body.append(dock);
-          window.addEventListener('resize', applyLayout);
-        } else if (pane) {
-          const frame = dock.querySelector('iframe');
-          if (frame) frame.src = `${PAGE_PATH}?pane=${encodeURIComponent(pane)}&t=${Date.now()}`;
-        }
-        dock.hidden = false;
-        applyLayout();
+      const bar = document.createElement('div');
+      bar.className = 'tkW_actions';
+      const button = (label, action) => {
+        const b = document.createElement('button');
+        b.className = 'tkW_btn';
+        b.type = 'button';
+        b.textContent = label;
+        b.onclick = action;
+        return b;
       };
+      let split = false,
+        wide = false,
+        timer,
+        frame;
+      const back = button(t('hideWizard'), () => {
+        split = false;
+        layout();
+      });
+      const toggle = button(t('expandDock'), () => {
+        wide = !wide;
+        toggle.textContent = wide ? t('compactDock') : t('expandDock');
+        layout();
+      });
+      bar.append(back, toggle);
+      dock.append(style, bar);
+      document.body.append(dock);
+      const surface = document.createElement('div');
+      surface.className = 'tkW_surface';
+      const status = document.createElement('div');
+      status.className = 'tkW_status';
+      status.setAttribute('role', 'status');
+      surface.append(status);
+      function load() {
+        clearTimeout(timer);
+        frame?.remove();
+        const current = (frame = document.createElement('iframe'));
+        current.title = t('panel');
+        current.src = PAGE_PATH;
+        status.hidden = false;
+        status.textContent = '正在打开每周课程…';
+        function fail() {
+          if (frame !== current) return;
+          clearTimeout(timer);
+          current.remove();
+          frame = null;
+          status.hidden = false;
+          status.replaceChildren('页面没有打开', button('重新加载', load));
+        }
+        current.onerror = fail;
+        current.onload = () => {
+          if (current !== frame) return;
+          // Chromium fires load even for a 404 or a blocked navigation.
+          try {
+            const doc = current.contentDocument;
+            if (!doc?.querySelector('#shell') || !doc.getElementById('loginBar')) return fail();
+            const ready = () => {
+              if (frame !== current || doc.body.dataset.weeklyReady !== 'yes') return;
+              clearTimeout(timer);
+              status.hidden = true;
+              observer.disconnect();
+            };
+            const observer = new MutationObserver(ready);
+            observer.observe(doc.body, { attributes: true, attributeFilter: ['data-weekly-ready'] });
+            ready();
+          } catch {
+            fail();
+          }
+        };
+        timer = setTimeout(fail, 8000);
+        surface.prepend(current);
+      }
+      function reserve(px) {
+        document.documentElement.style.setProperty('--tkw-dock-reserve', px + 'px');
+        document.body.classList.toggle('weekly-split', px > 0);
+      }
+      function layout() {
+        const { topInset, leftSidebar, vw } = computeDockMetrics();
+        let mount;
+        for (const slot of slots) {
+          const rect = slot.getBoundingClientRect();
+          if (!rect.width) continue;
+          slot.style.height = Math.max(0, window.innerHeight - rect.top) + 'px';
+          slot.style.paddingTop = Math.max(0, topInset - rect.top) + 'px';
+          slot.querySelector('.tkW_actions').hidden = split;
+          slot.querySelector('.tkW_status.tkW_notice').hidden = !split;
+          mount = slot.querySelector('.tkW_mount');
+        }
+        const available = vw - leftSidebar;
+        const side = split && !wide && available >= 840;
+        const width = side
+          ? Math.max(480, Math.round(available * 0.48))
+          : Math.min(available, wide ? 980 : available);
+        dock.style.top = topInset + 'px';
+        dock.style.right = '0px';
+        dock.style.width = width + 'px';
+        reserve(side ? width : 0);
+        dock.hidden = !split;
+        const next = split || !mount ? dock : mount;
+        if (surface.parentNode !== next) {
+          if (surface.isConnected && next.moveBefore) next.moveBefore(surface, null);
+          else {
+            next.append(surface);
+            if (frame) load();
+          }
+        }
+        if ((split || mount) && !frame && !status.textContent) load();
+      }
+      const resize = new ResizeObserver(layout);
+      window.addEventListener('resize', layout);
+      return {
+        attach(slot) {
+          slots.add(slot);
+          resize.observe(slot);
+          layout();
+        },
+        detach(slot) {
+          resize.unobserve(slot);
+          slots.delete(slot);
+          layout();
+        },
+        split() {
+          split = true;
+          layout();
+        },
+        dispose() {
+          clearTimeout(timer);
+          resize.disconnect();
+          window.removeEventListener('resize', layout);
+          reserve(0);
+          surface.remove();
+          dock.remove();
+          slots.clear();
+          workspace = null;
+        },
+      };
+    }
 
-      const session = status.kind === 'ready' ? status.body?.session : null;
-      const loggedIn = Boolean(status.kind === 'ready' && status.body?.loggedIn);
-      const who = session?.fullName || session?.username || session?.email;
-
-      const steps = [
-        ['0', t('step0'), t('step0Body')],
-        ['1', t('step1'), t('step1Body')],
-        ['2', t('step2'), t('step2Body')],
-        ['3', t('step3'), t('step3Body')],
-        ['4', t('step4'), t('step4Body')],
-      ];
-
+    function WeeklyPage({ t }) {
+      const ref = React.useRef(null);
+      React.useLayoutEffect(() => {
+        const slot = ref.current;
+        const view = (workspace ??= createWorkspace(t));
+        view.attach(slot);
+        return () => view.detach(slot);
+      }, []);
       return h(
         'div',
-        { className: 'tkW_panel' },
-        h('style', { key: 'css' }, CSS),
-        h('header', { key: 'head', className: 'tkW_head' }, [
-          h('h1', { key: 'title', className: 'tkW_title' }, t('title')),
-          h('p', { key: 'sub', className: 'tkW_sub' }, t('subtitle')),
-        ]),
-        h('div', { key: 'bar', className: 'tkW_bar' }, [
-          h('span', { key: 'version', className: 'tkW_pill' }, 'v' + (update?.currentVersion || status.body?.currentVersion || '…')),
-          h('button', { key: 'check', type: 'button', className: 'tkW_btn', disabled: updateBusy || update?.restartRequired,
-            onClick: () => runUpdate(false) }, t('checkUpdate')),
-          loggedIn
-            ? h('span', { key: 'who', className: 'tkW_pill tkW_pillOk' }, `${who ?? ''} · ${roleLabel(session?.role)}`)
-            : h('span', { key: 'who', className: 'tkW_pill tkW_pillMuted' }, status.kind === 'loading' ? t('loading') : t('statusIdle')),
-          status.kind === 'ready' && status.body && status.body.loggedIn && !status.body.isTeacher
-            ? h('span', { key: 'role', className: 'tkW_pill tkW_pillWarn' }, t('notTeacher'))
-            : null,
-          h('div', { key: 'btns', className: 'tkW_barBtns' }, [
-            h('button', { key: 'reload', type: 'button', className: 'tkW_btn', onClick: load }, t('reload')),
-            paperDraft
-              ? h('button', { key: 'paper', type: 'button', className: 'tkW_btn', onClick: () => openWizard('p0') }, `${t('openPaper')}（${paperCount || 1}）`)
-              : null,
-            h('button', { key: 'open', type: 'button', className: 'tkW_btn tkW_btnPrimary', onClick: () => openWizard(paperDraft ? 'p0' : '') }, t('openWizard')),
-          ]),
-        ]),
-        update?.hasUpdate && h('div', { className: 'tkW_bar' },
-          h('span', null, t('newVersion') + ' · v' + update.latestVersion),
-          h('button', { type: 'button', className: 'tkW_btn tkW_btnPrimary', disabled: updateBusy || !update.canAutoUpdate,
-            onClick: () => runUpdate(true) }, t('applyUpdate')),
-          !update.canAutoUpdate && h('span', { className: 'tkW_hint' }, t('manual')),
-          h('button', { type: 'button', className: 'tkW_btn', onClick: async () => {
-            try { await navigator.clipboard.writeText(update.repoUrl); setUpdateNote(t('copied')); }
-            catch { setUpdateNote(update.repoUrl); }
-          } }, t('copyUpdate'))),
-        updateNote && h('p', { role: 'status', className: 'tkW_hint' }, updateNote),
-        error ? h('p', { key: 'err', className: 'tkW_err' }, error) : null,
-        h('p', { key: 'hint', className: 'tkW_hint' }, t('openWizardHint')),
+        { ref, className: 'tkW_panel tkW_main' },
         h(
           'div',
-          { key: 'steps', className: 'tkW_steps' },
-          steps.map(([num, title, text]) =>
-            h('div', { key: num, className: 'tkW_step' }, [
-              h('span', { key: 'n', className: 'tkW_stepNum' }, num),
-              h('div', { key: 'b', className: 'tkW_stepBody' }, [
-                h('p', { key: 't', className: 'tkW_stepTitle' }, title),
-                h('p', { key: 'x', className: 'tkW_stepText' }, text),
-              ]),
-            ]),
+          { className: 'tkW_actions' },
+          h(
+            'button',
+            { type: 'button', className: 'tkW_btn tkW_split', onClick: () => workspace.split() },
+            '在对话旁分屏打开',
           ),
         ),
-        h('p', { key: 'footer', className: 'tkW_hint' }, t('footer')),
+        h(
+          'div',
+          { className: 'tkW_mount' },
+          h('div', { hidden: true, className: 'tkW_status tkW_notice', role: 'status' }, '已在右侧打开'),
+        ),
       );
     }
 
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
+        ctx.effect(() => () => workspace?.dispose(), 'tiku-weekly: embedded page');
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'tiku-weekly: dictionaries');
         const t = ctx.locale.bind(NS);
         ctx.slots.inject('main', () =>
