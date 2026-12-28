@@ -323,3 +323,54 @@ test('仅读本班已完成的仅入库原卷，包含复用题，忽略其他�
  assert.deepEqual(localPapers(store,'teacher','a')[0].questions.map(q=>q.id),['1','2']);
  assert.ok(renderTeacherPage({}).includes('function panelFormula('));
 });
+
+test('草稿题不能推荐、换入、恢复',async t=>{
+  const m=mock(t);
+  const p=await run({action:'preview'});
+  m.fail=true;
+  await assert.rejects(confirm(p),/发布中断/);
+  const id=p.picks[0].id;
+  m.questions.find(q=>q.id===id).question_payload={content_status:'draft'};
+  const r=await run({});
+  assert.equal(r.resume,undefined);
+  assert.ok(![...r.picks,...r.alternatives.flat()].some(q=>q?.id===id));
+  await assert.rejects(run({topics:[p.picks[0].topic],count:1,picks:[id]}),/不可选/);
+});
+test('24题检测卷排除、30题变式练习可用，按批切换，未分类待确认',async t=>{
+  const m=mock(t);
+  assert.match((await run({})).warning,/无法识别试卷原题/);
+  m.questions.length=0;
+  const drafts=['24 题检测卷','30 题变式练习','材料'].map((title,i)=>{
+    const questions=Array.from({length:[24,30,1][i]},(_,j)=>{
+      const id=i+'-'+j;
+      m.questions.push({id,school_id:'school',owner_scope:'school',grade:'三年级',subject:'数学',knowledge_id:1,content:title+j,type:'blank',correct_answer:'5',question_payload:{originalNo:j+1,source:{title}}});
+      return {id,originalNo:j+1,reuseQuestionId:id};
+    });
+    return {id:'batch'+i,title,questions,classId:'g',executionStatus:'done',commitOnly:true,execution:{status:'done'}};
+  });
+  service.paperIntake.store={list:()=>drafts,load:(u,id)=>drafts.find(d=>d.id===id)};
+  t.after(()=>delete service.paperIntake.store);
+  const p=await run({count:1});
+  assert.deepEqual(p.batches.map(b=>[b.count,b.exclude]),[[24,true],[30,false],[1,null]]);
+  assert.equal(p.topics[0].available,30);
+  assert.ok([...p.picks,...p.alternatives.flat()].every(q=>q.id.startsWith('1-')));
+  await assert.rejects(run({count:1,action:'preview'}),/未分类/);
+  assert.equal((await run({count:1,batchChoices:{batch0:false,batch1:true,batch2:true}})).topics[0].available,24);
+});
+test('保留不等式，解析题干、选项和备选题配图',async t=>{
+  const m=mock(t);
+  const url='https://example.invalid/q.png';
+  Object.assign(m.questions[0],{content:'<p>$-3<x<0$ 或 $x>2$</p>',images:[url],options:[{text:'A',imageUrl:url},'B']});
+  const p=await run({topics:['1'],count:1,picks:['d']});
+  const q=p.alternatives[0].find(q=>q.id==='a');
+  assert.equal(q.stem,'$-3<x<0$ 或 $x>2$');
+  assert.deepEqual(q.images,[url]);
+  assert.deepEqual(q.optionImages[0],[url]);
+  assert.match(renderTeacherPage({panelKey:'test'}),/配图加载失败/);
+});
+test('跨年级只自动推荐错过的知识点',async t=>{
+  mock(t);
+  const bank=[{id:'a',grade:'五年级',topic:'x',auto:true,stem:'计算',paper:''}];
+  assert.equal(recommend(bank,[],{grade:'三年级'}).selected.length,0);
+  assert.equal(recommend(bank,[{items:[{id:'old',topic:'x',right:false}]}],{grade:'三年级'}).selected[0].id,'x');
+});
