@@ -318,6 +318,17 @@ if (process.env.DAILY_PANEL_OUTPUT)
     await dialog.getByText('练习 1 还没提交').waitFor();
     await snap('暂无错题');
     fixtureReport();
+    addReport({ questions: [{ number: '3', verdict: '错', topic: '未配置' }] });
+    const originalBatch = {
+      id: 'only',
+      classId: 'g',
+      title: '检测卷',
+      executionStatus: 'done',
+      execution: { status: 'done' },
+      commitOnly: true,
+      questions: [{ reuseQuestionId: 'h' }],
+    };
+    Object.assign(service.paperIntake.store, { list: () => [originalBatch], load: () => originalBatch });
     m.assignments[0].status = 'published';
     m.assignments[2].status = 'closed';
     await dialog.getByText('上一步，选学生').click();
@@ -329,6 +340,9 @@ if (process.env.DAILY_PANEL_OUTPUT)
     await page.fill('#dpSubject', '数学');
     await page.click('#dpSuggest');
     await dialog.getByText('12 月试卷 错 2 题').waitFor();
+    await dialog.getByText('有 1 题没对上，点开查看').waitFor();
+    await dialog.getByText(/不用哪些卷子的题.*已排除 1 份原卷，1 题/).waitFor();
+    assert.doesNotMatch(await dialog.innerText(), /连续全对 0 次/);
     assert.equal(await dialog.locator('details[open]').count(), 0);
     await dialog.locator('summary').filter({ hasText: '可选 0 题' }).waitFor();
     const formula = await dialog.locator('math').allTextContents();
@@ -594,6 +608,10 @@ test('补全考试关键词，练习优先，删除批次和重复编号不计',
   t.after(() => delete service.paperIntake.store);
   const p = await run({});
   assert.equal(p.batches.length, 10);
+  assert.equal(
+    p.batches.reduce((n, b) => n + b.uniqueCount, 0),
+    1,
+  );
   assert.ok(p.batches.every((x, i) => x.count === 1 && x.exclude === i < 7));
 });
 test('编码不作名称，重名和笼统知识点带章节，重名报告不猜', async (t) => {
@@ -621,4 +639,81 @@ test('标题两个点完整，三个点缩短', async (t) => {
   mock(t);
   assert.equal((await run({ topics: ['1', '2'] })).title, '每日练习 2 · 两步运算、周长计算');
   assert.equal((await run({ topics: ['1', '2', '3'] })).title, '每日练习 2 · 两步运算等 3 个知识点');
+});
+
+test('缺目录按本校 ID 只读补全，旧报告按名称、新报告按编号，不跨编号猜测', async (t) => {
+  const m = mock(t),
+    add = localReports(t);
+  m.assignments.length = 0;
+  for (const q of m.questions)
+    if (q.knowledge_id === 3) {
+      q.knowledge_id = 81;
+      q.knowledge_points = ['book.graph'];
+    }
+  const original = global.fetch;
+  let calls = 0;
+  global.fetch = async (url, opt) => {
+    const u = new URL(url);
+    if (!u.pathname.endsWith('/knowledge_tree')) return original(url, opt);
+    calls++;
+    assert.equal(opt.method, 'GET');
+    assert.equal(u.searchParams.get('id'), 'in.(81)');
+    return Response.json([{ id: 81, name: '图像与性质', path: ['数学', '反比例函数', '图像与性质'] }]);
+  };
+  const file = add({
+    questions: [
+      ...Array.from({ length: 4 }, (_, i) => ({ number: String(i + 1), verdict: '错', topic: '图像与性质' })),
+      { number: '5', verdict: '错', knowledgeId: 2, topic: '旧称' },
+      { number: '6', verdict: '错', knowledgeId: 88, topic: '周长计算' },
+    ],
+  });
+  const p = await run({});
+  assert.equal(calls, 1);
+  assert.equal(p.topics[0].name, '反比例函数 · 图像与性质');
+  assert.equal(p.topics[0].wrong, 4);
+  assert.equal(p.topics.find((x) => x.id === '2').wrong, 1);
+  assert.deepEqual(
+    p.unmatched.map((q) => q.number),
+    ['6'],
+  );
+  assert.equal(readFileSync(file.path, 'utf8'), file.value);
+});
+test('目录缺失时同组第一题第二项的中文优先于最后一题编码', async (t) => {
+  const m = mock(t),
+    add = localReports(t);
+  m.questions
+    .filter((q) => q.knowledge_id === 3)
+    .forEach((q, i) => {
+      q.knowledge_id = 82;
+      q.knowledge_points = i ? ['x.code'] : ['x.code', '倍数应用'];
+    });
+  add({ questions: [{ number: '1', verdict: '错', topic: '倍数应用' }] });
+  const p = await run({});
+  assert.equal(p.unmatched.length, 0);
+  assert.equal(p.topics.find((x) => x.id === '82').name, '倍数应用');
+});
+test('错数相同先选题多的，缺题由其他错点补足，重播和同点换题一致', () => {
+  const bank = ['甲', '乙', '丙', '丁'].map((stem, i) => ({
+    id: stem,
+    stem,
+    topic: i ? 'a' : 'b',
+    name: i ? '甲组' : '乙组',
+    auto: true,
+  }));
+  const records = [{ items: ['a', 'b'].map((topic) => ({ topic, right: false })) }];
+  const p = recommend(bank, records, { count: 4 });
+  assert.deepEqual(
+    p.selected.map((t) => t.id),
+    ['a', 'b'],
+  );
+  assert.deepEqual(
+    p.slots.map((t) => t.id),
+    ['a', 'b', 'a', 'a'],
+  );
+  assert.equal(p.gaps.length, 0);
+  assert.match(p.substitutions[0], /乙组.*甲组/);
+  assert.deepEqual(
+    recommend(bank, records, { topics: ['a', 'b'], count: 4, picks: p.picks.map((x) => x.id) }).picks,
+    p.picks,
+  );
 });

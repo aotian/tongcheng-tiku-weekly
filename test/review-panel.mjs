@@ -231,7 +231,7 @@ async function simulated(t, multi = false) {
     service,
     'test',
     [],
-    [{ name: topic, isLeaf: true }],
+    [{ id: 781, name: topic, isLeaf: true }],
     [],
     JSON.stringify(['class', 'student', 'math']),
   );
@@ -375,6 +375,7 @@ test('35 题 14 错：盲算、校区过滤、分组核对和审核门禁', asyn
   const { read, reportId, service } = await simulated(t, true);
   const r = read(),
     groups = reviewGroups(r);
+  assert.ok(r.questions.every(q=>q.knowledgeId==='781'));
   assert.equal(Object.keys(r.media).length, 12);
   assert.equal(r.media['original:15'], undefined);
   assert.equal(r.media['original:3'], undefined);
