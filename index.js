@@ -21,11 +21,12 @@ export function apply(ctx) {
 
   const disposeRoutes = registerRoutes(ctx, service);
 
-  let llm;
-  try { llm=ctx.get?.('llm') ?? ctx.llm; } catch { /* Older hosts require manual verification. */ }
-  let attachments;
-  try { attachments=ctx.get?.('attachments') ?? ctx.attachments; } catch { /* text-only host */ }
-  const tools = createTools(service,llm,attachments);
+  // Optional services can activate, reload or disappear after plugin startup.
+  const lookup = name => () => {
+    try { return typeof ctx.get === 'function' ? ctx.get(name) : ctx[name]; }
+    catch { return undefined; }
+  };
+  const tools = createTools(service, lookup('llm'), lookup('attachments'));
   const disposers = tools.map((definition) => ctx.tools.register(definition));
 
   const section = ctx.systemPrompt.section({

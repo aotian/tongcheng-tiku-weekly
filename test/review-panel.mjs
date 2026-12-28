@@ -442,6 +442,7 @@ test('独立验算不可用时转人工，旧版已审核报告不丢状态', as
   record.title += '（改）';
   const tool = createTools(service).find((t) => t.name === 'tiku_weekly_mistakes_save');
   assert.ok((await tool.execute({ reportId, record })).ok);
+  assert.equal(read().modelWarning,'当前没有可用的模型，本次未自动复核');
   assert.equal(read().pending.filter((p) => p.includes('未取得独立验算结果')).length, 2);
   assert.equal(read().questions.filter((q) => q.basis).length, 32);
   const old = await fixture(t, { approvedAt: '2026-01-01', reviews: [{ item: 'test' }] });
@@ -1269,4 +1270,41 @@ test('只在求比时比较分数和比，不能倒置', () => {
 test('多段不等式换序保留边界', () => {
   assert.equal(equivalent({}, 'x<-1或x>2', 'x>2或x<-1'), true);
   assert.equal(equivalent({}, 'x<-1或x>2', 'x≥2或x<-1'), false);
+});
+
+test('desktop service lookup follows late activation, replacement and removal, including attachments', async () => {
+  const {apply}=await import('../index.js');
+  const adapters={},calls=[];
+  let service;
+  const dispose=apply({
+    credentials:{},provide:(_,s)=>{service=s;return ()=>{}},
+    get:name=>{calls.push(name);return adapters[name]},
+    tools:{register:()=>()=>{}},webServer:{register:()=>()=>{}},systemPrompt:{section:()=>()=>{}}
+  });
+  try{
+    const solve=service.reviewSolver({provider:'mock',model:'test'});
+    const rows=[{number:'1',stem:'计算 3+4'}];
+    const options={signal:AbortSignal.timeout(3000),images:new Map([['1',[{inline:'data:image/png;base64,YQ=='}]]])};
+    assert.deepEqual(calls,[]);
+    for(const version of ['first','next']){
+      adapters.attachments={saveImage:async()=>({attachmentId:version})};
+      adapters.llm={resolveModelInfo:async()=>({inputModalities:['image']}),prepareCall:async()=>({
+        config:{},async *stream({messages}){
+          assert.equal(messages[0].content.at(-1).attachment.attachmentId,version);
+          yield {type:'text-delta',text:JSON.stringify([{number:'1',answer:'7',verification:version}])};
+        }
+      })};
+      assert.ok(await solve.images(options.signal));
+      assert.equal((await solve(rows,'solve',options))[0].verification,version);
+      assert.equal(solve.modelWarning(),undefined);
+    }
+    delete adapters.attachments;
+    assert.equal(await solve.images(options.signal),false);
+    delete adapters.llm;
+    await assert.rejects(solve(rows,'solve',options),/没有可用的模型/);
+    assert.match(solve.modelWarning(),/部分题目/);
+    const missing=service.reviewSolver({});
+    await assert.rejects(missing(rows,'solve',options),/没有可用的模型/);
+    assert.equal(missing.modelWarning(),'当前没有可用的模型，本次未自动复核');
+  }finally{dispose()}
 });

@@ -18,6 +18,7 @@ if (process.env.WEEKLY_PANEL_CHROME)
     const report = {
       topicChoices: {},
       causeOptions: [],
+      modelWarning: '当前没有可用的模型，本次未自动复核',
       title: '十二月试卷 · 三角形与面积',
       reportId: 'demo',
       detail: '核对解题过程',
@@ -76,16 +77,28 @@ if (process.env.WEEKLY_PANEL_CHROME)
             due_date: new Date(Date.now() + 86400000).toISOString(),
           })),
         },
-        'homework/roster': {
-          students: [
-            {
-              submission_status: url.searchParams.get('homeworkId') === '1' ? 'submitted' : null,
-              effective_due_at: new Date(
-                Date.now() + [0, 1, -4, 1, -2][Number(url.searchParams.get('homeworkId'))] * 86400000,
-              ).toISOString(),
-            },
-          ],
-        },
+        'homework/roster':
+          mode === 'roster'
+            ? {
+                students: ['not_started', 'in_progress', 'submitted', 'graded', 'returned', 'reset'].map(
+                  (state, i) => ({
+                    name: '示例' + i,
+                    student_id: 's' + i,
+                    state,
+                    submission_status: state === 'not_started' ? 'pending' : state,
+                  }),
+                ),
+              }
+            : {
+                students: [
+                  {
+                    submission_status: url.searchParams.get('homeworkId') === '1' ? 'submitted' : null,
+                    effective_due_at: new Date(
+                      Date.now() + [0, 1, -4, 1, -2][Number(url.searchParams.get('homeworkId'))] * 86400000,
+                    ).toISOString(),
+                  },
+                ],
+              },
         'mistakes/reviews': empty ? [{ ...report, approvedAt: '2026-01-01' }] : [report],
         'paper/draft': {
           draft: null,
@@ -146,7 +159,10 @@ if (process.env.WEEKLY_PANEL_CHROME)
         tools: '更多工具',
       })) {
         await page.click('#rail [data-view=' + id + ']');
-        if (id === 'report') await page.waitForSelector('#reviewItems article');
+        if (id === 'report') {
+          await page.waitForSelector('#reviewItems article');
+          assert.ok(await page.getByText('当前没有可用的模型，本次未自动复核').isVisible());
+        }
         if (id === 'today') await page.waitForSelector('#todos[data-ready=true] .wbRow');
         if (id === 'daily') {
           assert.ok(await page.isVisible('#dpStudent'));
@@ -183,7 +199,7 @@ if (process.env.WEEKLY_PANEL_CHROME)
         if (id === 'tools')
           assert.equal(
             await page
-              .locator('#goHw')
+              .locator('#hwManagement')
               .evaluate(
                 (b) =>
                   getComputedStyle(b).backgroundColor ===
@@ -211,9 +227,32 @@ if (process.env.WEEKLY_PANEL_CHROME)
     await page.click('#rail [data-view=paper]');
     for (const key of ['paperClass', 'paperDue', 'paperStudentQuery'])
       assert.equal(await page.isVisible('#' + key), false);
+    assert.equal(await page.locator('#p0 summary:visible').filter({ hasText: '更多设置' }).count(), 1);
+    assert.equal(await page.innerText('#btnPaperIngest'), '开始识别');
+    await page.click('#paperSettings summary');
+    for (const key of ['paperKnowledgeId', 'btnPaperSaveMeta', 'btnPaperReload'])
+      assert.ok(await page.isVisible('#' + key));
     await page.check('#paperSend');
     assert.ok(await page.isVisible('#paperDue'));
     await page.click('#rail [data-view=tools]');
+    assert.equal(await page.getByText('作业管理', { exact: true }).count(), 1);
+    assert.equal(await page.getByText('英语手写识别', { exact: true }).count(), 1);
+    await page.click('#goHw');
+    assert.equal(await page.locator('#hwRows button:visible').filter({ hasText: '删除' }).count(), 0);
+    assert.ok(await page.locator('#hwRows details button').filter({ hasText: '删除' }).count());
+    mode = 'roster';
+    await page.evaluate(() => workbenchUI.invalidate('/homework/roster'));
+    await page.locator('#hwRows button').first().click();
+    await page.getByText(/示例5 · 已重置/).waitFor();
+    for (const label of ['还没开始', '正在做', '已提交', '已批改', '已退回'])
+      assert.ok((await page.innerText('#rosterRows')).includes(label));
+    assert.doesNotMatch(await page.innerText('#rosterRows'), /[a-z_]/i);
+    assert.equal(await page.locator('#rosterRows .row').first().locator('button').count(), 0);
+    assert.equal(await page.locator('#rosterRows details button').count(), 4);
+    assert.equal(await page.locator('#rosterRows button:visible').count(), 0);
+    await page.locator('#rosterRows summary').first().click();
+    assert.equal(await page.locator('#rosterRows button:visible').innerText(), '重置作答');
+    mode = 'normal';
     await page.click('#goCopy');
     assert.equal(await page.inputValue('#mode'), 'chain-copy');
     await page.selectOption('#selCourse', 'c');
