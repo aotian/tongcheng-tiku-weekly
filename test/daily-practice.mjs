@@ -296,6 +296,21 @@ if (process.env.DAILY_PANEL_OUTPUT)
         ),
       );
       await dialog.screenshot({ path: out + '/' + name + '.png' });
+      if (process.env.WORKBENCH_OUT) {
+        for (const [width, label] of [
+          [1280, '宽屏'],
+          [480, '分屏'],
+        ]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.screenshot({
+            path: process.env.WORKBENCH_OUT + '/' + label + '-' + name + '.png',
+            fullPage: true,
+            scale: 'css',
+          });
+        }
+        await page.setViewportSize({ width: 940, height: 2300 });
+      }
     };
     await page.waitForSelector('.dpReview');
     await dialog.getByText('暂无错题记录，以下按可选题数量推荐').waitFor();

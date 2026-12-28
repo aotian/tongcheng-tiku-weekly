@@ -472,6 +472,9 @@ if (process.env.WEEKLY_PANEL_CHROME)
         .setInputFiles({ name: 'test.png', mimeType: 'image/png', buffer });
       const canvas = card.locator('canvas');
       await canvas.waitFor();
+      await canvas.press('Shift+ArrowLeft');
+      await canvas.press('ArrowRight');
+      await canvas.press('Home');
       if (drag) {
         await canvas.scrollIntoViewIfNeeded();
         const { x, y, width, height } = await canvas.boundingBox();
