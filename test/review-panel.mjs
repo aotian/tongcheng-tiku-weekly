@@ -1133,3 +1133,87 @@ test('首答与学生同错，三验算对不能放过', async () => {
   assert.equal(q.basis, undefined);
   assert.match(reasons, /两次验算不一致/);
 });
+
+test('单个量可以省略名称，多量保持变量和值的对应关系', () => {
+  assert.equal(equivalent({ stem: '求BC的长，单位米' }, 'BC=4.4米', '4.4'), true);
+  assert.equal(equivalent({}, 'S=48', '48'), true);
+  assert.equal(equivalent({}, 'x=2', 'y=2'), false);
+  const q = { stem: '求 $x$ 和 $y$ 的值' };
+  assert.equal(equivalent(q, 'x=2', '2'), false);
+  assert.equal(equivalent(q, 'x=2,y=3', 'y=3，x=2'), true);
+  assert.equal(equivalent(q, 'x=2,y=3', 'y=2，x=3'), false);
+});
+test('同单位别名归一，长度、面积和单位量级不能混淆', () => {
+  for (const [a, b] of [
+    ['米', 'm'],
+    ['厘米', 'cm'],
+    ['平方厘米', 'cm²'],
+    ['平方米', 'm^{2}'],
+    ['立方毫米', 'mm³'],
+  ])
+    assert.equal(equivalent({}, '4.4' + a, '4.4' + b), true);
+  assert.equal(equivalent({ stem: '单位cm²' }, '48平方厘米', '48'), true);
+  assert.equal(equivalent({}, '4.4米', '4.4厘米'), false);
+  assert.equal(equivalent({}, '48cm²', '48cm'), false);
+});
+test('只有题目要求取近似值才能忽略约或近似号', () => {
+  for (const a of ['约4.4', '≈4.4', 'BC≈4.4']) {
+    assert.equal(equivalent({ stem: '结果精确到0.1米' }, a, '4.4'), true);
+    assert.equal(equivalent({ stem: '求BC的长' }, a, '4.4'), null);
+  }
+  assert.equal(equivalent({ stem: '保留一位小数' }, '约4.4', '4.5'), false);
+});
+test('多解只在括号外按分隔符切分，点内坐标有序', () => {
+  for (const sep of ['和', '或', '与', '、', ',', '，', ';', '；']) {
+    assert.equal(equivalent({}, '（2，−2）' + sep + '(-2,2)', '(-2,2)和(2,-2)'), true);
+    assert.equal(equivalent({}, '3' + sep + '9', '9或3'), true);
+  }
+  assert.equal(equivalent({}, '(2,-2)', '(-2,2)'), false);
+  assert.equal(equivalent({}, '3', '3或9'), false);
+  assert.equal(equivalent({}, '(2,-2)', '2,-2'), false);
+});
+test('圆周率三种写法一致，不能消去系数或分母', () => {
+  assert.equal(equivalent({}, '2\\pi', '2π'), true);
+  assert.equal(equivalent({}, '2pi', '2π'), true);
+  assert.equal(equivalent({}, '2π', '\\frac{\\pi}{2}'), false);
+  assert.equal(equivalent({}, '√2/2', '√2'), false);
+  assert.notEqual(equivalent({}, 'pilot', 'πlot'), true);
+});
+test('连等式逐段用精确有理数比较，任何错误都不采用末值', () => {
+  assert.equal(equivalent({}, '8/12=2/3', '2/3'), true);
+  assert.equal(equivalent({}, 'S=8/12=4/6=2/3', '2/3'), true);
+  assert.equal(equivalent({}, '8/12=1/3=2/3', '2/3'), null);
+  assert.equal(equivalent({}, '1/0=2/3', '2/3'), null);
+  assert.equal(equivalent({}, '1/3=0.3333333333333333', '1/3'), null);
+});
+test('带单位、变量、文字的剩余歧义交给模型，纯数字不同直接否定', async () => {
+  for (const [a, b] of [
+    ['4米', '5米'],
+    ['x=3', '4'],
+    ['答案为4', '4'],
+  ])
+    assert.equal(equivalent({}, a, b), null);
+  assert.equal(equivalent({}, '4.4', '4.5'), false);
+  const q = { number: '1', stem: '计算', answer: '4米', original: '4米', verdict: '对' };
+  const rec = { questions: [q], pending: [] },
+    seen = [];
+  await triage(rec, rec, async (rows, mode) => {
+    if (mode === 'compare') {
+      seen.push(...rows);
+      return [{ number: 'second:1', equivalent: true }];
+    }
+    return [{ number: '1', answer: '长为4米', verification: '独立复算' }];
+  });
+  assert.deepEqual(seen, [{ number: 'second:1', left: '4米', right: '长为4米' }]);
+  assert.deepEqual(rec.pending, []);
+});
+test('近似值无授权、连等式错误时不允许模型、红笔或三验跳过人工', async () => {
+  for (const second of ['≈2', '3=2']) {
+    for (const overrides of [{}, { redMark: '√', redAnswer: '2' }]) {
+      const { q, reasons, blind } = await disagreement(overrides, second);
+      assert.match(reasons, /近似值或连等式/);
+      assert.equal(q.basis, undefined);
+      assert.deepEqual(blind, []);
+    }
+  }
+});
