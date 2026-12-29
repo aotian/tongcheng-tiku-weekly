@@ -46,6 +46,11 @@ test('照片仅来自当前消息，校验学生和确认人，私有开放后�
         writes++;
       }
       return {
+        sheets: p.sheets.map((s, i) => ({
+          title: s.title,
+          count: 1,
+          id: writes ? String(i) : null,
+        })),
         version: 'receipt',
         studentId: 's',
         count: 2,
@@ -68,6 +73,7 @@ test('照片仅来自当前消息，校验学生和确认人，私有开放后�
     classId: 'c',
     studentName,
     studentId: 's',
+    sheetTitles: ['上周', '本周'],
     scanId: scan.scanId,
     school: '学校',
     term: '3A',
