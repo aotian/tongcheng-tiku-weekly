@@ -1,0 +1,44 @@
+{% from "blocks.j2" import block with context %}
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>{{ meta.title }}</title>
+<style>{{ css|safe }}</style></head>
+<body{% if bw %} class="print-bw"{% endif %}>
+  <!-- 仅浏览器查看时显示的预览工具条（打印 PDF 自动隐藏） -->
+  <div class="tc-preview-bar">
+    <span class="tc-pb-title">童澄 · {{ meta.docTag }} · {{ meta.questionNumber }}</span>
+    <div class="tc-pb-actions">
+      <button class="tc-pb-btn{% if not bw %} is-active{% endif %}" id="btn-color" onclick="document.body.classList.remove('print-bw');this.classList.add('is-active');document.getElementById('btn-bw').classList.remove('is-active');">彩色原稿预览</button>
+      <button class="tc-pb-btn{% if bw %} is-active{% endif %}" id="btn-bw" onclick="document.body.classList.add('print-bw');this.classList.add('is-active');document.getElementById('btn-color').classList.remove('is-active');">黑白打印模拟</button>
+      <button class="tc-pb-btn" onclick="window.print()">打印 / 导出 PDF</button>
+    </div>
+  </div>
+
+  <div class="tc-screen-shell">
+    <main class="document-flow" data-subject="{{ meta.subject }}" data-qnum="{{ meta.questionNumber }}" data-doctag="{{ meta.docTag }}">
+
+      <!-- 首页完整品牌页眉（严格使用官方无TM取正 SVG Logo） -->
+      <header class="tc-masthead">
+        <div class="tc-masthead-left">
+          {{ logo|safe }}
+          <span class="tc-masthead-sep" aria-hidden="true"></span>
+          <span class="tc-masthead-subject tc-meta-subject">{{ meta.subject }}</span>
+        </div>
+        <div class="tc-masthead-right">
+          <span class="tc-qnum-pill tc-meta-qnum">{{ meta.questionNumber }}</span>
+          <span class="tc-doc-tag">{{ meta.docTag }}</span>
+        </div>
+      </header>
+
+<h1 class="tc-doc-title">{{ meta.title }}</h1>
+<p class="tc-doc-lead">{{ meta.lead|rich }}</p>
+{% for b in blocks %}{{ block(b) }}{% endfor %}
+</main></div><script>
+for(const id of ['btn-bw','btn-color']) document.getElementById(id).addEventListener('click',()=>{
+ const bw=document.body.classList.contains('print-bw');
+ document.querySelectorAll('img[data-alt-src]').forEach(img=>{
+ if(bw!== (img.dataset.bw==='1')){
+ const src=img.src;img.src=img.dataset.altSrc;img.dataset.altSrc=src;img.dataset.bw=bw?'1':'0';
+ }
+ });
+});
+document.querySelectorAll('img[data-alt-src]').forEach(img=>img.dataset.bw='{{ 1 if bw else 0 }}');
+</script></body></html>

@@ -1,0 +1,7 @@
+/* Margin boxes and logo tones sampled from the supplied print proof. */
+@page {
+ @top-left {color:#374151;border-bottom-color:#9CA3AF}
+ @top-right {color:#1E2330;border-bottom-color:#9CA3AF}
+ @bottom-left {color:#4B5563;border-top-color:#9CA3AF}
+ @bottom-right {color:#1E2330;border-top-color:#9CA3AF}
+}

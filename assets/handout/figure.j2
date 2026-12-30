@@ -1,0 +1,27 @@
+{% set g=b.guide %}
+{% if g %}<div class="tc-figure-split"><div class="tc-figure-split-media">
+{% else %}<figure class="tc-comp-figure">{% endif %}
+<div class="{{ 'tc-annotated-wrap' if g or b.overlay else 'tc-figure-frame' }}">
+<img src="{{ b.gray if bw else b.uri }}" data-alt-src="{{ b.uri if bw else b.gray }}" alt="{{ b.alt }}">
+{% if b.overlay %}
+<svg class="tc-annotated-svg" viewBox="0 0 {{ b.width }} {{ b.height }}" xmlns="http://www.w3.org/2000/svg" aria-label="{{ b.alt }}标注">
+{% for halo in [true,false] %}
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" {% if halo %}stroke="#FFFFFF" stroke-width="5.2" opacity="0.88"{% else %}class="tc-trace" stroke="{{ '#1E2330' if bw else '#E05A00' }}" stroke-width="2.8"{% if bw %} stroke-dasharray="7 3"{% endif %}{% endif %}>
+{% for path in b.overlay.paths %}<path d="{{ path }}"/>{% endfor %}
+</g>{% endfor %}
+<g class="tc-dots" fill="{{ '#1E2330' if bw else '#FF790B' }}" stroke="#FFFFFF" stroke-width="1.3">
+{% for x,y,r in b.overlay.dots %}<circle cx="{{ x }}" cy="{{ y }}" r="{{ r }}"/>{% endfor %}</g>
+<g font-family="PingFang SC, Noto Sans CJK SC, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle" dominant-baseline="central">
+{% for x,y in b.overlay.markers %}
+<circle class="tc-mark" cx="{{ x }}" cy="{{ y }}" r="8.5" fill="{{ '#1E2330' if bw else '#B84E06' }}" stroke="#FFFFFF" stroke-width="1.4"/>
+<text x="{{ x }}" y="{{ y+0.5 }}" fill="#FFFFFF">{{ loop.index }}</text>
+{% endfor %}</g></svg>
+{% endif %}</div>
+{% if b.caption %}<figcaption class="tc-figure-caption">{{ b.caption|rich }}</figcaption>{% endif %}
+{% if g %}</div><div class="tc-figure-split-body">
+<div class="tc-wire-guide-title">{{ g.title }}</div><ul class="tc-wire-list">
+{% for t in g['items'] %}<li><span class="tc-wire-num">{{ loop.index }}</span><span>{{ t|rich }}</span></li>{% endfor %}
+</ul>
+{% if g.why %}<div class="tc-wire-why">{{ g.why|rich }}</div>{% endif %}
+{% if g.check %}<div class="tc-selfcheck-line">{{ g.check|rich }}</div>{% endif %}
+</div></div>{% else %}</figure>{% endif %}

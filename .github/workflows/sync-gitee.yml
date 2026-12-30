@@ -24,6 +24,19 @@ jobs:
       - run: node test/contract.mjs
       - run: node test/paper-intake.mjs
       - run: node --test test/weekly040.mjs test/weekly039.mjs test/vocab.mjs test/vocab-photo.mjs test/courseware-link.mjs test/courseware-preflight.mjs test/mistakes.mjs test/mistakes-english.mjs test/review-panel.mjs test/one-page.mjs test/daily-practice.mjs test/chat-ref.mjs test/gesp-portability.mjs test/courseware-quick-check.mjs test/courseware-english-review.mjs test/updater.mjs test/paper-bank.mjs test/paper-topics.mjs test/homework-maintenance.mjs
+      - name: Install isolated PDF reader for handout checks
+        run: npm ci --prefix test/handout-ci --ignore-scripts --omit=optional
+      - name: Print and inspect color and monochrome A4 handouts
+        env:
+          TC_PDF_CI: '1'
+          TC_PDF_DIR: handout-proof
+        run: node --test test/handout.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: handout-pdf-${{ runner.os }}
+          path: handout-proof/*.pdf
+          if-no-files-found: error
+          retention-days: 7
 
   test-macos:
     name: test (macos-latest)
@@ -36,6 +49,19 @@ jobs:
       - run: node test/contract.mjs
       - run: node test/paper-intake.mjs
       - run: node --test test/weekly040.mjs test/weekly039.mjs test/vocab.mjs test/vocab-photo.mjs test/courseware-link.mjs test/courseware-preflight.mjs test/mistakes.mjs test/mistakes-english.mjs test/review-panel.mjs test/one-page.mjs test/daily-practice.mjs test/chat-ref.mjs test/gesp-portability.mjs test/courseware-quick-check.mjs test/courseware-english-review.mjs test/updater.mjs test/paper-bank.mjs test/paper-topics.mjs test/homework-maintenance.mjs
+      - name: Install isolated PDF reader for handout checks
+        run: npm ci --prefix test/handout-ci --ignore-scripts --omit=optional
+      - name: Print and inspect color and monochrome A4 handouts
+        env:
+          TC_PDF_CI: '1'
+          TC_PDF_DIR: handout-proof
+        run: node --test test/handout.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: handout-pdf-${{ runner.os }}
+          path: handout-proof/*.pdf
+          if-no-files-found: error
+          retention-days: 7
 
   sync-gitee:
     if: github.event_name != 'pull_request'

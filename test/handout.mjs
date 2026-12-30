@@ -1,0 +1,644 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  mkdtemp,
+  readFile,
+  rm,
+  readdir,
+  copyFile,
+  mkdir,
+} from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir, homedir } from 'node:os';
+import { apply } from '../index.js';
+import { createTools } from '../lib/tools.js';
+import { handoutRoute } from '../lib/handout.js';
+
+const image = process.env.TC_HANDOUT_PHOTO;
+const root =
+  process.env.TC_HANDOUT_RUNTIME ||
+  join(homedir(), 'tmp', 'tc-single-question-handout');
+const text = { type: 'text', text: '生成自学解析' };
+const fake = { attachmentId: 'photo', mediaType: 'image/jpeg', bytes: 4 };
+const turn = (...content) => ({ id: 'turn', role: 'user', content });
+function execFor(messages) {
+  return {
+    agent: {
+      session: {
+        id: 'test',
+        requestHeader: () => ({
+          config: { provider: 'offline', model: 'fixture' },
+        }),
+        deriveMessages: () => messages,
+      },
+    },
+  };
+}
+function tool(service = {}, llm, attachments) {
+  return createTools(service, llm, attachments).find(
+    (t) => t.name === 'tiku_weekly_handout',
+  );
+}
+test('插件启动时注册独立入口并优先于错题提示', () => {
+  const names = new Set();
+  let prompt;
+  const dispose = apply({
+    credentials: {},
+    provide: () => () => {},
+    tools: {
+      register(t) {
+        names.add(t.name);
+        return () => names.delete(t.name);
+      },
+    },
+    webServer: { register: () => () => {} },
+    systemPrompt: {
+      section(s) {
+        prompt = s.text;
+        return () => {};
+      },
+    },
+  });
+  assert.ok(names.has('tiku_weekly_handout'));
+  assert.ok(
+    prompt.includes(handoutRoute) &&
+      prompt.indexOf(handoutRoute) < prompt.indexOf('tiku_weekly_mistakes'),
+  );
+  dispose();
+  assert.equal(names.size, 0);
+});
+test('自学解析独立工具，不接受学生、路径或其他消息的附件', async () => {
+  let calls = 0;
+  const t = tool({
+    requireTeacher() {
+      calls++;
+      throw Error('private');
+    },
+  });
+  assert.match(handoutRoute, /生成自学解析/);
+  assert.equal(t.parameters.additionalProperties, false);
+  const photo = { type: 'image', attachment: fake };
+  for (const args of [
+    { studentId: 'x' },
+    { params: { studentId: 'x' } },
+    { classId: 'x' },
+    { path: '/tmp/a' },
+    { answer: 'x' },
+  ]) {
+    assert.equal(
+      (await t.execute(args, execFor([turn(photo, text)]))).ok,
+      false,
+    );
+  }
+  for (const m of [
+    [turn(text)],
+    [turn(photo), turn({ type: 'text', text: '其他问题' }), turn(text)],
+    [turn(photo, text), turn(text)],
+  ]) {
+    assert.equal((await t.execute({}, execFor(m))).ok, false);
+  }
+  assert.equal(calls, 0);
+  for (const m of [[turn(photo), turn(text)], [turn(photo, text)]]) {
+    const result = await t.execute({}, execFor(m));
+    assert.equal(result.ok, false);
+    assert.doesNotMatch(result.error, /private/);
+  }
+  assert.equal(calls, 2);
+});
+
+async function replies() {
+  const document = JSON.parse(
+    await readFile(join(root, 'fixtures/physics-q17.json'), 'utf8'),
+  );
+  document.meta.lead = '抓住两次电流相同这一条件，判断电压表测的是哪一段。';
+  document.blocks[2].blocks = [
+    {
+      type: 'paragraph',
+      text: '图 (a) 指针在中间，可能是 1.5 V 或 7.5 V。灯较暗，电压低于 2.5 V，取 ==1.5 V==。小华只接了灯泡，忽略导线、电流表的电阻，电源电压也是 **1.5 V**。',
+    },
+  ];
+  document.blocks[3].blocks[0].text =
+    '图 (b) 选 0.6 A 量程，指针在 0.2 A 左侧两格，读作 ==0.16 A==。图 (c) 选 3 V 量程，满偏为 ==3.0 V==。';
+  const figs = document.blocks.filter((b) => b.type === 'figure');
+  for (const [i, f] of figs.entries()) {
+    delete f.src;
+    delete f.printRange;
+    f.photo = 1;
+    f.crop = i ? [240, 580, 350, 310] : [109, 295, 635, 179];
+    if (f.overlay) delete f.overlay.dots;
+  }
+  document.blocks.unshift({
+    type: 'problem',
+    text: '小灯泡标有“2.5 V”。小华测得图 14(a)(b) 的示数，灯较暗。小明更换电源、串联变阻器，滑片在 M 时电流不变，电压表如图 (c)。向 B 移动，正常发光时一只表偏了两格。求小华的电源电压，补全图 15，求额定电阻，判断 10 只同规格灯泡和 50 Ω 电阻串联接在 30 V 电源上能否正常发光。',
+  });
+  const answers = [
+    '1.5 V',
+    'B 接电源负极、负表笔接 B、3 V 接 C',
+    '12.5 Ω',
+    '不能正常发光',
+    '25 Ω',
+  ];
+  const row = (answer, verification, ...eq) => ({
+    answer,
+    verification,
+    checks: eq.map((s) => {
+      const [lhs, rhs] = s.split('=');
+      return { lhs, rhs };
+    }),
+  });
+  const second = {
+    answers: [
+      row('1.5 V', '较暗排除大于额定值的量程，取小量程的一半', '3/2=1.5'),
+      row('负极与表负接 B，电压表正接 C', '移动到 B 时接入电阻要减小。'),
+      row(
+        '12.5 Ω',
+        '电压表变化十格，电流增加两格，反乘电阻核对。',
+        '(3-(4.5-2.5))/0.1=10',
+        '0.16+2*0.02=0.2',
+        '2.5/0.2=12.5',
+      ),
+      row(
+        '不能正常发光',
+        '额定电流下所需总压超过实际电源。',
+        '10*2.5+0.2*50=35',
+      ),
+    ],
+    practice: row(
+      '25 Ω',
+      '电阻分压五伏，反代总电压。',
+      '(30-25)/0.2=25',
+      '25+0.2*25=30',
+    ),
+    figureCount: 2,
+    lineCount: 3,
+    links: [
+      [
+        [315, 859],
+        [392, 754],
+      ],
+      [
+        [432, 630],
+        [392, 754],
+      ],
+      [
+        [448, 630],
+        [474, 710],
+      ],
+    ].map((ends) => ({ photo: 1, ends })),
+  };
+  const audit = {
+    source: true,
+    teaching: true,
+    privacy: true,
+    practice: true,
+    parts: [true, true, true, true],
+    figures: [true, true],
+    lines: [true, true, true],
+  };
+  return [{ document, answers }, second, audit];
+}
+test('第17题原始照片，隔离教师会话和模型回放', { skip: !image }, async (t) => {
+  const tmp = await mkdtemp(join(tmpdir(), 'tc-handout-test-'));
+  t.after(() => rm(tmp, { recursive: true, force: true }));
+  const data = await readFile(image);
+  let ref = { ...fake, bytes: data.length },
+    store = { readImage: async () => ({ data, ref }) };
+  if (process.env.TC_DSH_ATTACHMENT) {
+    const adapter = await import(process.env.TC_DSH_ATTACHMENT);
+    const dir = join(tmp, 'dsh-home', 'attachments', 'v1');
+    ref = await adapter.saveImageFile(
+      dir,
+      { data, mediaType: 'image/jpeg', name: 'question.jpg' },
+      {
+        maxImageBytes: 10485760,
+        maxImageDimension: 8192,
+        maxImagePixels: 30000000,
+        mediaTypes: ['image/jpeg', 'image/png'],
+      },
+      { maxBytes: 4194304, maxPixels: 30000000, maxDimension: 8192 },
+    );
+    store = { readImage: (r, signal) => adapter.readImageFile(dir, r, signal) };
+    assert.deepEqual([ref.width, ref.height], [960, 1280]);
+  }
+  const user = turn({ type: 'image', attachment: ref });
+  const exec = execFor([
+    user,
+    turn(text),
+    { ...turn(text), source: { kind: 'runtime-context' } },
+  ]);
+  let failures = 0;
+  async function run(change = () => {}, options = {}) {
+    const sequence = await replies();
+    change(...sequence);
+    sequence.unshift({ notMeterLayout: true });
+    const requests = [];
+    let auth = 0;
+    const service = {
+      requireTeacher: async () => ({
+        userId: options.changeTeacher && auth++ ? 'other' : 'teacher',
+      }),
+      handoutRoot: join(tmp, 'handouts'),
+    };
+    const llm = {
+      async resolveModelInfo() {
+        return { inputModalities: ['image'] };
+      },
+      async prepareCall() {
+        return {
+          config: {},
+          async *stream(req) {
+            requests.push(req);
+            yield {
+              type: 'text-delta',
+              text: JSON.stringify(sequence.shift()),
+            };
+            yield { type: 'finish', reason: { kind: 'stop' } };
+          },
+        };
+      },
+    };
+    const result = await tool(
+      service,
+      () => llm,
+      () => store,
+    ).execute({ params: {} }, exec);
+    return { result, requests };
+  }
+  const { result, requests } = await run();
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(requests.length, 4);
+  assert.deepEqual(
+    result.files.map((f) => f.path),
+    [result.pdfPath, result.bwPdfPath, result.htmlPath],
+  );
+  assert.deepEqual(result.verified, {
+    parts: 4,
+    arithmetic: 7,
+    figures: 2,
+    lines: 3,
+  });
+  assert.deepEqual(result.pages, { color: 2, bw: 2 });
+  for (const req of requests) {
+    assert.equal(req.messages.length, 1);
+    assert.deepEqual(req.messages[0].content[1].attachment, ref);
+  }
+  const blind = JSON.parse(requests[2].messages[0].content[0].text);
+  assert.deepEqual(Object.keys(blind), ['photoSizesWH', 'practice']);
+  assert.doesNotMatch(JSON.stringify(blind), /12\.5|25 Ω/);
+  const html = await readFile(result.htmlPath, 'utf8');
+  assert.match(html, /图 15/);
+  assert.match(html, /tc-frac/);
+  assert.match(html, /0\.16 A/);
+  assert.match(
+    await readFile(result.bwHtmlPath, 'utf8'),
+    /stroke-dasharray="7 3"/,
+  );
+  for (const k of ['pdfPath', 'bwPdfPath'])
+    assert.equal(
+      (await readFile(result[k])).subarray(0, 5).toString(),
+      '%PDF-',
+    );
+  if (process.env.TC_HANDOUT_PROOF) {
+    const proof = process.env.TC_HANDOUT_PROOF;
+    await mkdir(proof, { recursive: true });
+    for (const [k, n] of Object.entries({
+      pdfPath: 'color.pdf',
+      bwPdfPath: 'bw.pdf',
+      htmlPath: 'color.html',
+      bwHtmlPath: 'bw.html',
+    }))
+      await copyFile(result[k], join(proof, n));
+  }
+  const reject = async (change, match, options) => {
+    const { result } = await run(change, options);
+    assert.equal(result.ok, false);
+    assert.match(result.error, match);
+    const teachers = await readdir(join(tmp, 'handouts'));
+    assert.equal(teachers.length, 1);
+    assert.equal((await readdir(join(tmp, 'handouts', teachers[0]))).length, 1);
+    failures++;
+  };
+  await reject((a) => (a.unclear = true), /歧义/);
+  await reject((a) => a.document.blocks.pop(), /结构/);
+  await reject((a, b) => (b.answers[2].answer = '13 Ω'), /第 3 问/);
+  await reject((a, b) => (b.answers[2].answer = '12.5 V'), /第 3 问/);
+  await reject((a, b) => (b.practice.checks[0].rhs = '50'), /等式/);
+  await reject(
+    (a, b) => (b.practice.checks = [{ lhs: '1+1', rhs: '2' }]),
+    /最终数值/,
+  );
+  await reject((a) => (a.document.blocks[2].src = '../secret'), /序号/);
+  await reject(
+    (a) => (a.document.blocks[5].overlay.paths[0] = 'M 2,2 L 900,370'),
+    /超出/,
+  );
+  await reject((a, b) => (b.links[0].ends[0] = [10, 10]), /端点/);
+  await reject((a, b, c) => (c.lines[1] = false), /标注/);
+  await reject((a, b, c) => c.parts.pop(), /复核/);
+  await reject((a, b, c) => (c.privacy = false), /隐私/);
+  await reject(() => {}, /身份/, { changeTeacher: true });
+  t.diagnostic('已拒绝 ' + failures + ' 个异常场景，临时文件清理通过');
+});
+import { engines } from '../lib/handout-native.js';
+import { checkArithmetic } from '../lib/handout-math.js';
+test('Windows 系统和用户安装路径无需 PATH 或 Python', () => {
+  const dirs = engines('win32', {
+    'ProgramFiles(x86)': 'C:/Program Files (x86)',
+    LOCALAPPDATA: 'C:/Users/老师/AppData/Local',
+  });
+  assert.ok(
+    dirs.includes(
+      String.raw`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`,
+    ),
+  );
+  assert.ok(
+    dirs.includes(
+      String.raw`C:\Users\老师\AppData\Local\Google\Chrome\Application\chrome.exe`,
+    ),
+  );
+});
+test('精确复算拒绝无效输入、除零和不等式', () => {
+  const verify = (lhs) =>
+    checkArithmetic([{ equations: [{ lhs, rhs: '0.3' }], expected: '0.3' }]);
+  verify('0.1+0.2');
+  for (const input of ['.', '1/0', '0.4', 'eval(1)'])
+    assert.throws(() => verify(input));
+});
+import { native, browser } from '../lib/handout-native.js';
+for (const [name, count] of [
+  ['math-short', 1],
+  ['physics-long', 3],
+]) {
+  test(name + ' 双模式分页及表格默认列', { skip: !image }, async () => {
+    const cwd = await mkdtemp(join(tmpdir(), '讲义 A4-'));
+    try {
+      await mkdir(join(cwd, 'result'));
+      const document = JSON.parse(
+        await readFile(join(root, 'fixtures', name + '.json'), 'utf8'),
+      );
+      const result = await native({ browser: browser() }, cwd, {
+        document,
+        sizes: [],
+        checks: [],
+      });
+      assert.deepEqual(result.pages, { color: count, bw: count });
+    } finally {
+      await rm(cwd, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+}
+import { consistent } from '../lib/handout-math.js';
+import { solve, reverse, assemble, facts } from '../lib/handout-experiment.js';
+import { evidence, wiring } from '../lib/handout-vision.js';
+test('独立判断不得与计算过程相反，坐标必须匹配', () => {
+  assert.equal(consistent('在', '不在', '代入相等，点在直线上'), false);
+  assert.equal(consistent('在', '在', '代入不等，所以点不在直线上'), false);
+  assert.equal(consistent('点在直线上', '在', '代入后相等'), true);
+  assert.equal(consistent('(−2，0)', '(2,0)', '代回'), false);
+});
+const experiment = {
+  q: 9,
+  ampScales: [0.6, 3],
+  voltScales: [3, 15],
+  faces: 6,
+  circuit: 7,
+  first: '小李',
+  next: '小田',
+  rated: 2.4,
+  brightness: 'dim',
+  ranges: [3, 15],
+  amp: 0.6,
+  volt: 3,
+  start: 'P',
+  toward: 'X',
+  left: 'X',
+  right: 'Y',
+  upper: 'Z',
+  delta: 3,
+  count: 5,
+  fixed: 20,
+  supply: 16,
+  asks: ['source', 'connect', 'resistance', 'string'],
+};
+const meters = [12, 7, 22].map((tick, i) => ({
+  tick,
+  total: 30,
+  port: i ? 'middle' : 'open',
+}));
+test('新数据、改滑片方向、改刻度和电源后答案随之变化', () => {
+  const c = solve(experiment, meters);
+  assert.deepEqual(c.check, reverse(experiment, meters).check);
+  assert.equal(c.check.lower, 'X');
+  assert.equal(c.check.resistance, 12);
+  assert.equal(c.check.normal, true);
+  const variant = { ...experiment, supply: 15, toward: 'Y', fixed: 15 };
+  assert.equal(solve(variant, meters).check.lower, 'Y');
+  assert.equal(solve({ ...variant, supply: 14 }, meters).check.normal, false);
+  assert.throws(() => solve({ ...experiment, delta: 12 }, meters));
+  assert.throws(() => facts({ ...experiment, fixed: '200' }));
+  assert.throws(() =>
+    evidence({
+      pins: {},
+      dials: [
+        {
+          tip: { index: 1, margin: 70 },
+          shaft: { index: 2, margin: 70 },
+          best: { score: 80 },
+        },
+      ],
+    }),
+  );
+});
+test('原图定位、接线与变更条件的交叉核验', { skip: !image }, async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), '电表 test-'));
+  t.after(() => rm(cwd, { recursive: true, force: true, maxRetries: 5 }));
+  await copyFile(image, join(cwd, 'input-1'));
+  const { scene } = await native({ browser: browser() }, cwd, { count: 1 });
+  assert.deepEqual(
+    evidence(scene).map((m) => m.tick),
+    [15, 8, 30],
+  );
+  assert.deepEqual(evidence(scene), evidence(scene, true));
+  const f = {
+    ...experiment,
+    rated: 2.5,
+    toward: 'Y',
+    delta: 2,
+    count: 10,
+    fixed: 50,
+    supply: 30,
+  };
+  const c = solve(f, evidence(scene)),
+    s = reverse(f, evidence(scene, true));
+  const pair = assemble(scene, f, c, s);
+  assert.equal(c.check.resistance, 12.5);
+  assert.equal(c.check.requiredVoltage, 35);
+  assert.equal(pair.second.links.length, 3);
+  assert.throws(() =>
+    assemble(scene, f, c, reverse({ ...f, fixed: 500 }, evidence(scene, true))),
+  );
+  assert.throws(() => wiring(scene, [['V0', 'V2', '短路']]));
+  const opposite = { ...f, toward: 'X', supply: 35 };
+  const changed = assemble(
+    scene,
+    opposite,
+    solve(opposite, evidence(scene)),
+    reverse(opposite, evidence(scene, true)),
+  );
+  assert.notDeepEqual(changed.second.links[0], pair.second.links[0]);
+  assert.equal(changed.first.answers[3], '能');
+});
+test('量程按导线选择，图号格式等价，禁止使用模型自填量程覆盖物理接线', () => {
+  const input = {
+    ...experiment,
+    fixed: '20 Ω',
+    amp: 999,
+    volt: 999,
+    faces: '图6',
+  };
+  const f = facts(input, meters);
+  assert.equal(f.amp, 0.6);
+  assert.equal(f.volt, 3);
+  assert.equal(f.faces, 6);
+  assert.equal(
+    facts(
+      input,
+      meters.map((m) => ({ ...m, port: 'right' })),
+    ).amp,
+    3,
+  );
+  assert.throws(() => facts({ ...input, voltScales: [15, 3] }, meters));
+});
+
+import { fileURLToPath } from 'node:url';
+const synthetic = fileURLToPath(new URL('./handout-ci/', import.meta.url));
+const runPrint = process.env.TC_PDF_CI === '1';
+test(
+  '真实浏览器打印 A4 后用 PDF.js 查中文和分数坐标',
+  { skip: !runPrint },
+  async (t) => {
+    const { checkPdf } = await import('./handout-ci/check.mjs');
+    const cwd = await mkdtemp(join(tmpdir(), '真实打印 A4-'));
+    t.after(() => rm(cwd, { recursive: true, force: true, maxRetries: 6 }));
+    await mkdir(join(cwd, 'result'));
+    const document = JSON.parse(
+      await readFile(join(synthetic, 'math-short.json'), 'utf8'),
+    );
+    assert.ok(browser(), '需要 Edge 或 Chrome');
+    await native({ browser: browser() }, cwd, {
+      document,
+      sizes: [],
+      checks: [],
+    });
+    for (const name of ['color', 'bw']) {
+      const pdf = join(cwd, 'result', name + '.pdf');
+      await checkPdf(pdf);
+      if (process.env.TC_PDF_DIR) {
+        await mkdir(process.env.TC_PDF_DIR, { recursive: true });
+        await copyFile(pdf, join(process.env.TC_PDF_DIR, name + '.pdf'));
+      }
+    }
+  },
+);
+const briefReply = {
+  subject: '数学',
+  questionNumber: '例题',
+  title: '直线与横轴',
+  lead: '观察纵坐标',
+  stem: '已知直线 y = 3x − 6，求它与横轴的交点。',
+  given: ['y = 3x − 6'],
+  thinking: '令纵坐标为零。',
+  steps: [
+    {
+      title: '求交点',
+      why: '横轴上的点纵坐标等于零，代入求解。',
+      equation: '3x = 6',
+      conclusion: '交点为(2,0)。',
+      answer: '(2,0)',
+    },
+  ],
+  pitfall: '不要混淆横轴与纵轴。',
+  summary: '先令纵坐标等于零。',
+  practice: '求 y=x−1 与横轴交点。',
+  solution: '横坐标为1，代回纵坐标为零。',
+  result: '(1,0)',
+};
+const item = (answer) => ({
+  answer,
+  verification: '代回检查纵坐标为零。',
+  checks: [],
+});
+const blindReply = {
+  answers: [item('(2,0)')],
+  practice: item('(1,0)'),
+  figureCount: 0,
+  lineCount: 0,
+  links: [],
+};
+for (const [label, sequence, message] of [
+  [
+    '照片模糊',
+    [{ unclear: true, part: 1, field: 'diagram' }],
+    /第 1 问的图示标记/,
+  ],
+  [
+    '原题数据冲突',
+    [briefReply, { conflict: true, field: 'unit' }],
+    /数据不一致.*单位/,
+  ],
+  [
+    '不支持的题型',
+    [{ unsupported: true, field: 'options' }],
+    /题型不支持.*选项/,
+  ],
+  [
+    '独立验算不同',
+    [briefReply, { ...blindReply, answers: [item('(3,0)')] }],
+    /第 1 问.*独立验算不符/,
+  ],
+  [
+    '终审不通过',
+    [briefReply, blindReply, { privacy: true, source: false }],
+    /转写未通过/,
+  ],
+]) {
+  test(
+    label + '，指出核对位置并停止，不留下讲义',
+    { skip: !runPrint && !browser() },
+    async (t) => {
+      const dir = await mkdtemp(join(tmpdir(), '拒绝出件-'));
+      t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
+      const data = await readFile(join(synthetic, 'source.jpg'));
+      const ref = { ...fake, bytes: data.length };
+      let calls = 0;
+      const llm = {
+        resolveModelInfo: async () => ({ inputModalities: ['image'] }),
+        prepareCall: async () => ({
+          config: {},
+          async *stream() {
+            const next = sequence[calls++];
+            if (next?.source === false)
+              assert.deepEqual(
+                (await readdir(dir, { recursive: true })).filter(
+                  (f) => /\.(pdf|html)$/.test(f) && !f.endsWith('crop.html'),
+                ),
+                [],
+              );
+            yield { type: 'text-delta', text: JSON.stringify(next) };
+            yield { type: 'finish', reason: { kind: 'stop' } };
+          },
+        }),
+      };
+      const result = await tool(
+        { requireTeacher: async () => ({ userId: 'test' }), handoutRoot: dir },
+        () => llm,
+        () => ({ readImage: async () => ({ ref, data }) }),
+      ).execute({}, execFor([turn({ type: 'image', attachment: ref }, text)]));
+      assert.equal(result.ok, false);
+      assert.match(result.error, message);
+      assert.equal(calls, sequence.length);
+      assert.equal(result.files, undefined);
+      assert.equal((await readdir(dir, { recursive: true })).length, 1);
+    },
+  );
+}

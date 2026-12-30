@@ -1,0 +1,14 @@
+/* Override the specimen's non-atomic break rules only. */
+.tc-comp-problem,.tc-comp-given,.tc-comp-thinking,.tc-comp-step,.tc-comp-concept,
+.tc-comp-summary,.tc-comp-practice,.tc-comp-answer,.tc-voltage-viz,.tc-conclusion,.tc-selfcheck-line{break-inside:auto}
+h1,h2,h3,h4,h5,h6,.tc-step-head,.tc-part-heading,.tc-comp-label,.tc-wire-guide-title{break-after:avoid}
+.tc-comp-formula,.tc-comp-pitfall,.tc-comp-figure,.tc-figure-split,tr{break-inside:avoid}
+.print-bw .tc-trace{stroke:var(--tc-ink);stroke-dasharray:7 3}
+.print-bw .tc-dots,.print-bw .tc-mark{fill:var(--tc-ink)}
+body:not(.print-bw) .tc-trace{stroke:#E05A00;stroke-dasharray:none}
+body:not(.print-bw) .tc-mark{fill:var(--tc-orange-ink)}
+body:not(.print-bw) .tc-dots{fill:var(--tc-orange)}
+.tc-part-kicker{break-after:avoid}
+.tc-part-heading{margin-break:keep}
+.print-bw .tc-logo-svg path{fill:#2E333D}
+.print-bw .tc-logo-svg path[fill*="81.96106"]{fill:#8A909B}
