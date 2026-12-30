@@ -195,6 +195,7 @@ async function replies() {
     figures: [true, true],
     lines: [true, true, true],
   };
+  second.answers.forEach((v, i) => (v.part = i + 1));
   return [{ document, answers }, second, audit];
 }
 test('第17题原始照片，隔离教师会话和模型回放', { skip: !image }, async (t) => {
@@ -564,6 +565,7 @@ const briefReply = {
   result: '(1,0)',
 };
 const item = (answer) => ({
+  part: 1,
   answer,
   verification: '代回检查纵坐标为零。',
   checks: [],
@@ -590,6 +592,11 @@ for (const [label, sequence, message] of [
     '不支持的题型',
     [{ unsupported: true, field: 'options' }],
     /题型不支持.*选项/,
+  ],
+  [
+    '独立验算错位',
+    [briefReply, { ...blindReply, answers: [{ ...item('(2,0)'), part: 2 }] }],
+    /第 1 问.*错位/,
   ],
   [
     '独立验算不同',
@@ -677,4 +684,51 @@ test('题号保留实际编号，缺失或生成指令只显示例题', () => {
     assert.equal(questionLabel(value), '例题');
   for (const value of ['第 36 题', '第十题', '7'])
     assert.equal(questionLabel(value), value);
+});
+
+import { compareScalar } from '../lib/handout-math.js';
+test('精确分式、同一单位和变量，不能混淆精度、缺项与错位', () => {
+  for (const [a, b] of [
+    ['(3/4)', '0.75'],
+    ['−3÷5', '-6/10'],
+    ['4 焦耳', '4 J'],
+    ['x=1/4', 'x=0.25'],
+    ['$\\frac{1}{2}$', '0.50'],
+  ])
+    assert.ok(compareScalar(a, b).expected);
+  for (const [a, b] of [
+    ['1/3', '0.3333333333333333'],
+    ['9007199254740992', '9007199254740993'],
+    ['2 J', '2'],
+    ['3 m', '3 M'],
+    ['1/0', '1/0'],
+    ['2(1/3)', '7'],
+    ['2\\frac{1}{3}', '7'],
+    ['3A', '3V'],
+    ['x=3', 'y=3'],
+    ['y=2x+1', '3'],
+    ['-3/5', '3/5'],
+  ])
+    assert.ok(compareScalar(a, b).error);
+  const { expected } = compareScalar('1/3', '2/6');
+  assert.throws(
+    () =>
+      checkArithmetic([{ expected, equations: [{ lhs: '2+2', rhs: '4' }] }]),
+    /最终数值/,
+  );
+  assert.throws(
+    () =>
+      checkArithmetic([
+        { expected, equations: [{ lhs: '1/3', rhs: '0.333' }] },
+      ]),
+    /等式/,
+  );
+  assert.throws(
+    () =>
+      checkArithmetic([
+        { expected, equations: [{ lhs: '(2 / 6)', rhs: '2/6' }] },
+      ]),
+    /最终数值/,
+  );
+  assert.equal(compareScalar('x=1或2', 'x=1或2'), null);
 });

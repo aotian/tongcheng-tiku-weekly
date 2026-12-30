@@ -12,3 +12,14 @@ body:not(.print-bw) .tc-dots{fill:var(--tc-orange)}
 .tc-part-heading{margin-break:keep}
 .print-bw .tc-logo-svg path{fill:#2E333D}
 .print-bw .tc-logo-svg path[fill*="81.96106"]{fill:#8A909B}
+@media print {
+  .tc-comp-practice { break-after: avoid; }
+  .tc-comp-answer, .tc-comp-practice, .tc-step-body p { widows: 2; orphans: 2; }
+  /* Applied only when a measured overflow fits after reducing vertical gaps. */
+  .tc-tight .document-flow > [class^="tc-comp-"],
+  .tc-tight .tc-comp-formula { margin-block: 4px; }
+  .tc-tight :is(.tc-comp-problem,.tc-comp-given,.tc-comp-thinking,.tc-comp-formula,
+    .tc-comp-pitfall,.tc-comp-summary,.tc-comp-practice,.tc-comp-answer) { padding-block: 4px; }
+  .tc-tight .tc-masthead { padding-bottom: 4px; margin-bottom: 6px; }
+  .tc-tight .tc-step-body p { margin-bottom: 3px; }
+}
