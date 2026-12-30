@@ -642,3 +642,26 @@ for (const [label, sequence, message] of [
     },
   );
 }
+import { diagramBand } from '../lib/handout-vision.js';
+import { shortDocument } from '../lib/handout-prompts.js';
+test('独立配图按墨迹与留白定位，文字行和被切断的图形不作自动配图', () => {
+  const w = 800,
+    h = 700,
+    g = new Uint8Array(w * h).fill(238);
+  for (const y of [36, 102, 165]) g.fill(12, w * y + 48, w * y + 720);
+  assert.equal(diagramBand(g, w, h), null);
+  for (let y = 260; y < 520; y++) g.fill(14, w * y + 220, w * y + 490);
+  const region = diagramBand(g, w, h);
+  assert.ok(
+    region[0] < 220 &&
+      region[0] + region[2] > 490 &&
+      region[1] > 165 &&
+      region[1] < 260 &&
+      region[1] + region[3] > 520,
+  );
+  const doc = shortDocument(briefReply, region);
+  assert.deepEqual(doc.document.blocks[1].crop, region);
+  assert.equal(doc.document.blocks[1].type, 'figure');
+  g.fill(12, 320 * w, 320 * w + 250);
+  assert.equal(diagramBand(g, w, h), null);
+});
