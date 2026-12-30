@@ -1,0 +1,803 @@
+/* ==========================================================================
+   童澄未来 · 单题自学解析讲义组件样式库 v1.0 (tc-handout-components.css)
+   --------------------------------------------------------------------------
+   设计依据：《童澄设计规范 v1.0》与 unified-courseware.css
+   适用场景：中小学数学、物理、化学等学科 AI 自动生成单题自学解析讲义
+   排版特性：A4 竖版 (210×297mm) / 自动分页流式布局 / 彩色与黑白打印双友好
+   ========================================================================== */
+
+:root {
+  /* 1. 品牌色板（严格对齐 unified-courseware.css） */
+  --tc-orange: #FF790B;        /* 品牌主橙：视觉锚点、序号徽标、关键标线、装饰条 */
+  --tc-yellow: #FFD110;        /* 品牌辅黄：知识点荧光标记、辅助色块 */
+  --tc-orange-ink: #B84E06;    /* 深橙文字：小号橙字、强调数值、标签文字 (WCAG >= 5.1:1) */
+  --tc-orange-soft: #FFF4E8;   /* 浅橙背景：易错提醒、重点公式衬底 */
+  --tc-orange-line: #FED7AA;   /* 浅橙边框：柔和分隔线、轻量边框 */
+
+  /* 2. 中性文字与纸张层次 */
+  --tc-ink: #1E2330;           /* 正文主色 */
+  --tc-ink-2: #555D6E;         /* 辅助文字、图注、页脚 */
+  --tc-muted: #6E7687;         /* 次级提示、页眉辅助 */
+  --tc-line: #E2D9D0;          /* 通用暖灰分割线 */
+  --tc-line-soft: #EFE9E2;     /* 极浅暖灰表格行线 */
+  --tc-surface: #FFFBF7;       /* 极淡暖白底：公式区、思路引导 */
+  --tc-surface-gray: #F7F8FA;  /* 极淡中性灰底：原题/表头 */
+  --tc-white: #FFFFFF;         /* 纸张主底色 */
+
+  /* 3. 语义辅助色 */
+  --tc-ok: #1A7340;
+  --tc-ok-soft: #EBF6EE;
+  --tc-err: #C2362C;
+  --tc-err-soft: #FDF0EE;
+
+  /* 4. 字体栈（中文优先苹方 / 思源黑体，数学变量采用专业衬线斜体） */
+  --tc-font-sans: "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC",
+                  "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
+  --tc-font-serif: "Songti SC", "Noto Serif CJK SC", "STSong", serif;
+  --tc-font-math: "STIX Two Math", "Cambria Math", "Times New Roman",
+                  "Noto Serif CJK SC", serif;
+  --tc-font-mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  /* 5. 字号与间距标尺 (A4 11pt 正文体系) */
+  --tc-fs-h1: 17.5pt;
+  --tc-fs-h2: 12pt;
+  --tc-fs-h3: 11.5pt;
+  --tc-fs-body: 11pt;
+  --tc-fs-table: 10pt;
+  --tc-fs-small: 9.5pt;
+  --tc-fs-caption: 9pt;
+  --tc-lh-body: 1.52;
+
+  --tc-radius-sm: 4px;
+  --tc-radius-md: 6px;
+}
+
+/* 黑白打印语义色降级（确保 100% 灰度设备下仍具清晰对比与层次） */
+body.print-bw {
+  --tc-orange: #383E4A;
+  --tc-yellow: #D6DAE2;
+  --tc-orange-ink: #1E2330;
+  --tc-orange-soft: #F2F3F6;
+  --tc-orange-line: #B8BEC9;
+  --tc-surface: #F8F9FA;
+  --tc-line: #C7CBD4;
+  --tc-line-soft: #E3E6EC;
+  filter: grayscale(100%);
+}
+
+/* ───── A4 竖版分页与运行页眉页脚 (W3C CSS Paged Media) ───── */
+@page {
+  size: A4 portrait;
+  margin: 17mm 16mm 16mm 16mm;
+  background: #FFFFFF;
+
+  @top-left {
+    content: "童澄未来  ·  " string(tc-subject);
+    font-family: "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    font-size: 9pt;
+    color: #555D6E;
+    border-bottom: 0.75pt solid #FED7AA;
+    padding-bottom: 4px;
+    margin-bottom: 5px;
+    vertical-align: bottom;
+  }
+
+  @top-right {
+    content: string(tc-qnum) "  ·  " string(tc-doctag);
+    font-family: "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    font-size: 9pt;
+    font-weight: 600;
+    color: #B84E06;
+    border-bottom: 0.75pt solid #FED7AA;
+    padding-bottom: 4px;
+    margin-bottom: 5px;
+    vertical-align: bottom;
+  }
+
+  @bottom-left {
+    content: "童澄未来 · 单题自学解析讲义";
+    font-family: "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    font-size: 9pt;
+    color: #6E7687;
+    border-top: 0.75pt solid #E2D9D0;
+    padding-top: 5px;
+    vertical-align: top;
+  }
+
+  @bottom-right {
+    content: "第 " counter(page) " 页 / 共 " counter(pages) " 页";
+    font-family: "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    font-size: 9pt;
+    font-weight: 600;
+    color: #555D6E;
+    border-top: 0.75pt solid #E2D9D0;
+    padding-top: 5px;
+    vertical-align: top;
+  }
+}
+
+/* 首页使用完整品牌页眉（含官方 SVG Logo），隐藏默认运行页眉 */
+@page :first {
+  margin-top: 12mm;
+  @top-left { content: none; border: none; }
+  @top-right { content: none; border: none; }
+}
+
+/* ───── 基础重置与流式画布 ───── */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  font-family: var(--tc-font-sans);
+  font-size: var(--tc-fs-body);
+  line-height: var(--tc-lh-body);
+  color: var(--tc-ink);
+  -webkit-font-smoothing: antialiased;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* 屏幕预览模式：模拟真实 A4 纸张质感（打印时自动移除外框） */
+@media screen {
+  html, body {
+    background: #EFECE8;
+    min-height: 100%;
+  }
+  .tc-screen-shell {
+    max-width: 210mm;
+    margin: 20px auto 40px;
+    background: var(--tc-white);
+    padding: 13mm 16mm 16mm;
+    box-shadow: 0 8px 30px rgba(30, 35, 48, 0.10);
+    border-radius: 4px;
+  }
+}
+
+@media print {
+  .tc-screen-shell {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  .tc-preview-bar { display: none !important; }
+}
+
+/* 屏幕预览控制条（仅浏览器查看时显示，不进入打印） */
+.tc-preview-bar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: #1E2330;
+  color: #F4F1ED;
+  padding: 8px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  border-bottom: 2px solid #FF790B;
+}
+.tc-preview-bar .tc-pb-title { font-weight: 600; color: #FFFFFF; }
+.tc-preview-bar .tc-pb-actions { display: flex; gap: 8px; }
+.tc-pb-btn {
+  border: 1px solid #4A5266;
+  background: #2C3344;
+  color: #F4F1ED;
+  padding: 5px 12px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+}
+.tc-pb-btn.is-active,
+.tc-pb-btn:hover {
+  background: #FF790B;
+  border-color: #FF790B;
+  color: #1E2330;
+  font-weight: 700;
+}
+
+/* 语义字符串（供 @page 运行页眉自动读取） */
+.document-flow { string-set: tc-subject attr(data-subject), tc-qnum attr(data-qnum), tc-doctag attr(data-doctag); }
+
+/* ───── 首页品牌页眉（含官方 SVG Logo，严格不换行） ───── */
+.tc-masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+  border-bottom: 1.5pt solid var(--tc-orange);
+  position: relative;
+}
+.tc-masthead::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4pt;
+  height: 1.5pt;
+  background: linear-gradient(90deg, var(--tc-yellow) 0%, var(--tc-orange-line) 48%, transparent 100%);
+}
+.tc-masthead-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.tc-logo-svg {
+  height: 24px;
+  width: auto;
+  display: block;
+  flex-shrink: 0;
+  transform: none !important;
+}
+.tc-masthead-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--tc-orange-line);
+  flex-shrink: 0;
+}
+.tc-masthead-subject {
+  font-size: 10pt;
+  font-weight: 600;
+  color: var(--tc-ink-2);
+  white-space: nowrap;
+}
+.tc-masthead-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.tc-qnum-pill {
+  font-size: 9.5pt;
+  font-weight: 700;
+  color: var(--tc-orange-ink);
+  background: var(--tc-orange-soft);
+  border: 0.75pt solid var(--tc-orange-line);
+  padding: 2px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.tc-doc-tag {
+  font-size: 10pt;
+  font-weight: 600;
+  color: var(--tc-ink);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+/* ───── 文档主标题与节标题 ───── */
+.tc-doc-title {
+  font-size: var(--tc-fs-h1);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--tc-ink);
+  margin: 0 0 5px 0;
+  break-after: avoid;
+}
+.tc-doc-lead {
+  font-size: 10.8pt;
+  color: var(--tc-ink-2);
+  margin: 0 0 9px 0;
+}
+
+/* 续页大主题衔接（自然流式，不硬切页面） */
+.tc-part-heading {
+  margin: 4px 0 6px 0;
+  break-after: avoid;
+}
+.tc-part-kicker {
+  font-size: 9pt;
+  font-weight: 700;
+  color: var(--tc-orange-ink);
+  letter-spacing: 0.05em;
+  margin-bottom: 2px;
+}
+.tc-part-title {
+  font-size: 16pt;
+  font-weight: 700;
+  line-height: 1.28;
+  color: var(--tc-ink);
+  margin: 0 0 4px 0;
+}
+
+/* 文本行内强调（兼顾黑白打印加粗识别） */
+.tc-em {
+  color: var(--tc-orange-ink);
+  font-weight: 700;
+}
+
+p { margin: 0 0 6px 0; }
+p:last-child { margin-bottom: 0; }
+
+/* ───── 专业数学与物理公式排版（兼容浏览器与 WeasyPrint PDF） ───── */
+.tc-math {
+  font-family: var(--tc-font-math);
+  font-size: 11.5pt;
+  color: var(--tc-ink);
+  line-height: 1.5;
+}
+.tc-math var {
+  font-style: italic;
+  font-family: var(--tc-font-math);
+}
+.tc-math sub, .tc-math-inline sub {
+  font-size: 74%;
+  line-height: 0;
+  vertical-align: -0.22em;
+}
+.tc-math sup, .tc-math-inline sup {
+  font-size: 74%;
+  line-height: 0;
+  vertical-align: 0.42em;
+}
+.tc-math-inline {
+  font-family: var(--tc-font-math);
+  white-space: nowrap;
+}
+.tc-math-inline var {
+  font-style: italic;
+}
+/* 堆叠分式组件（像素级清晰分数线） */
+.tc-frac {
+  display: inline-table;
+  vertical-align: middle;
+  text-align: center;
+  margin: 0 3px;
+  line-height: 1.15;
+  font-family: var(--tc-font-math);
+}
+.tc-frac .tc-num {
+  display: table-row;
+  font-size: 94%;
+}
+.tc-frac .tc-num > span {
+  display: table-cell;
+  padding: 0 4px 2px 4px;
+  border-bottom: 0.9pt solid var(--tc-ink);
+}
+.tc-frac .tc-den {
+  display: table-row;
+  font-size: 94%;
+}
+.tc-frac .tc-den > span {
+  display: table-cell;
+  padding: 2px 4px 0 4px;
+}
+
+/* ==========================================================================
+   11 个可复用教学组件 (01 ~ 11)
+   原则：通过字号、间距、线条、极轻底色建立层级，避免所有内容都套边框。
+   ========================================================================== */
+
+/* 01 原题展示 (tc-comp-problem) */
+.tc-comp-problem {
+  padding: 9px 13px;
+  margin: 0 0 10px 0;
+  background: var(--tc-surface-gray);
+  border-left: 3pt solid var(--tc-ink);
+  border-radius: 0 var(--tc-radius-sm) var(--tc-radius-sm) 0;
+  break-inside: avoid;
+}
+.tc-comp-label {
+  display: inline-block;
+  font-size: 9.5pt;
+  font-weight: 700;
+  color: var(--tc-orange-ink);
+  margin-bottom: 3px;
+}
+.tc-comp-label-dark { color: var(--tc-ink); }
+.tc-comp-problem p { font-size: 10.5pt; color: var(--tc-ink); }
+
+/* 02 已知条件与关键信息 (tc-comp-given) */
+.tc-comp-given {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 6px 0;
+  margin: 0 0 9px 0;
+  border-top: 0.75pt solid var(--tc-line);
+  border-bottom: 0.75pt solid var(--tc-line);
+  font-size: 9.8pt;
+  break-inside: avoid;
+}
+.tc-given-title {
+  font-size: 9.5pt;
+  font-weight: 700;
+  color: var(--tc-orange-ink);
+  flex-shrink: 0;
+}
+.tc-given-item { color: var(--tc-ink); white-space: nowrap; }
+.tc-given-dot { color: var(--tc-orange); font-weight: 700; margin-right: 3px; }
+
+/* 03 解题思路引导 (tc-comp-thinking) */
+.tc-comp-thinking {
+  padding: 7px 12px;
+  margin: 6px 0 8px 0;
+  background: var(--tc-surface);
+  border-left: 2.5pt solid var(--tc-orange);
+  border-radius: 0 var(--tc-radius-sm) var(--tc-radius-sm) 0;
+  font-size: 10.5pt;
+  color: var(--tc-ink);
+  break-inside: avoid;
+}
+
+/* 04 分步骤详细解析 (tc-comp-step) — 开放无边框排版 */
+.tc-comp-step {
+  margin: 9px 0 9px 0;
+  break-inside: auto;
+}
+.tc-step-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px 0;
+  break-after: avoid;
+}
+.tc-step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--tc-orange);
+  color: #FFFFFF;
+  font-size: 9.5pt;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.tc-step-title {
+  font-size: var(--tc-fs-h2);
+  font-weight: 700;
+  color: var(--tc-ink);
+  margin: 0;
+  line-height: 1.32;
+}
+.tc-step-body { padding-left: 28px; }
+
+/* 05 公式推导与计算 (tc-comp-formula) */
+.tc-comp-formula {
+  margin: 8px 0 10px 0;
+  padding: 9px 14px;
+  background: var(--tc-surface);
+  border-top: 0.75pt solid var(--tc-orange-line);
+  border-bottom: 0.75pt solid var(--tc-orange-line);
+  border-left: 3pt solid var(--tc-orange);
+  break-inside: avoid;
+}
+.tc-formula-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 5px 0;
+}
+.tc-formula-row:first-child { margin-top: 0; }
+.tc-formula-row:last-child { margin-bottom: 0; }
+.tc-formula-tag {
+  min-width: 64px;
+  font-size: 10pt;
+  font-weight: 700;
+  color: var(--tc-ink-2);
+  flex-shrink: 0;
+}
+
+/* 06 原图标注与辅助示意图 (tc-comp-figure) */
+.tc-comp-figure {
+  margin: 8px 0 9px 0;
+  break-inside: avoid;
+}
+.tc-figure-frame {
+  border: 0.75pt solid var(--tc-line);
+  border-radius: var(--tc-radius-md);
+  padding: 5px 8px;
+  background: var(--tc-white);
+  text-align: center;
+}
+.tc-figure-frame img {
+  display: block;
+  max-width: 100%;
+  max-height: 41mm;
+  width: auto;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 3px;
+}
+.tc-figure-caption {
+  margin-top: 4px;
+  font-size: var(--tc-fs-caption);
+  color: var(--tc-ink-2);
+  text-align: center;
+}
+.tc-figure-caption strong { color: var(--tc-ink); }
+
+/* 左图右解双栏辅助图（图15 补线专用及通用图文对照） */
+.tc-figure-split {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 8px 0 6px 0;
+  break-inside: avoid;
+}
+.tc-figure-split-media {
+  flex: 0 0 47%;
+}
+.tc-figure-split-body {
+  flex: 1 1 auto;
+}
+.tc-annotated-wrap {
+  position: relative;
+  border: 0.75pt solid var(--tc-line);
+  border-radius: var(--tc-radius-md);
+  overflow: hidden;
+  background: var(--tc-white);
+}
+.tc-annotated-wrap img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.tc-annotated-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.tc-wire-guide-title {
+  font-size: 10.5pt;
+  font-weight: 700;
+  color: var(--tc-orange-ink);
+  margin: 0 0 6px 0;
+  padding-bottom: 4px;
+  border-bottom: 1pt solid var(--tc-orange-line);
+}
+.tc-wire-list {
+  list-style: none;
+  margin: 0 0 7px 0;
+  padding: 0;
+}
+.tc-wire-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 10.2pt;
+  line-height: 1.46;
+}
+.tc-wire-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--tc-orange);
+  color: #FFFFFF;
+  font-size: 8.5pt;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.tc-wire-why {
+  padding-top: 6px;
+  border-top: 0.75pt dashed var(--tc-line);
+  font-size: 9.8pt;
+  color: var(--tc-ink-2);
+  line-height: 1.48;
+}
+.tc-wire-why strong { color: var(--tc-ink); }
+
+/* 07 关键知识点 (tc-comp-concept) */
+.tc-comp-concept {
+  margin: 8px 0;
+  padding: 6px 11px;
+  border-top: 1pt solid var(--tc-line);
+  border-bottom: 1pt solid var(--tc-line);
+  background: transparent;
+  font-size: 10pt;
+  color: var(--tc-ink);
+  break-inside: avoid;
+}
+.tc-concept-badge {
+  display: inline-block;
+  font-size: 9pt;
+  font-weight: 700;
+  color: var(--tc-ink);
+  background: var(--tc-yellow);
+  padding: 1px 7px;
+  border-radius: 3px;
+  margin-right: 6px;
+}
+
+/* 08 易错提醒 (tc-comp-pitfall) — 全页最多 1 处的高辨识警示块 */
+.tc-comp-pitfall {
+  margin: 8px 0 10px 0;
+  padding: 8px 12px;
+  background: var(--tc-orange-soft);
+  border: 0.75pt solid var(--tc-orange-line);
+  border-left: 3.5pt solid var(--tc-orange-ink);
+  border-radius: var(--tc-radius-sm);
+  font-size: 10.2pt;
+  color: var(--tc-ink);
+  break-inside: avoid;
+}
+.tc-pitfall-tag {
+  display: inline-block;
+  font-size: 9.5pt;
+  font-weight: 700;
+  color: var(--tc-orange-ink);
+  margin-right: 6px;
+}
+
+/* 09 方法总结 (tc-comp-summary) */
+.tc-comp-summary {
+  margin: 9px 0 9px 0;
+  padding: 7px 11px;
+  border-top: 1.25pt solid var(--tc-ink);
+  border-bottom: 0.75pt solid var(--tc-line);
+  background: var(--tc-surface-gray);
+  font-size: 9.8pt;
+  color: var(--tc-ink);
+  break-inside: avoid;
+}
+.tc-summary-tag {
+  font-weight: 700;
+  color: var(--tc-ink);
+  margin-right: 6px;
+}
+
+/* 10 举一反三与自测 (tc-comp-practice) */
+.tc-comp-practice {
+  margin: 9px 0 6px 0;
+  padding: 8px 0 2px 0;
+  border-top: 1pt dashed var(--tc-orange-line);
+  font-size: 10.2pt;
+  color: var(--tc-ink);
+  break-inside: avoid;
+}
+.tc-practice-tag {
+  display: inline-block;
+  font-size: 9pt;
+  font-weight: 700;
+  color: #FFFFFF;
+  background: var(--tc-orange-ink);
+  padding: 1px 8px;
+  border-radius: 3px;
+  margin-right: 7px;
+}
+
+/* 11 自测参考答案 (tc-comp-answer) */
+.tc-comp-answer {
+  margin: 5px 0 0 0;
+  padding: 6px 10px;
+  background: var(--tc-surface-gray);
+  border-radius: var(--tc-radius-sm);
+  font-size: 9.5pt;
+  color: var(--tc-ink-2);
+  break-inside: avoid;
+}
+.tc-comp-answer strong {
+  color: var(--tc-ink);
+  margin-right: 6px;
+}
+
+/* ───── 教学对比表格（实验状态 / 多情形对照） ───── */
+.tc-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 7px 0 8px 0;
+  font-size: var(--tc-fs-table);
+  break-inside: auto;
+}
+.tc-table thead { break-after: avoid; }
+.tc-table tr { break-inside: avoid; }
+.tc-table th {
+  text-align: left;
+  padding: 6px 9px;
+  background: var(--tc-surface-gray);
+  color: var(--tc-ink);
+  font-weight: 700;
+  border-top: 1.25pt solid var(--tc-ink);
+  border-bottom: 1pt solid var(--tc-line);
+}
+.tc-table td {
+  padding: 6px 9px;
+  color: var(--tc-ink);
+  border-bottom: 0.75pt solid var(--tc-line-soft);
+  vertical-align: middle;
+}
+.tc-table tbody tr:last-child td { border-bottom: 1pt solid var(--tc-line); }
+.tc-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ───── 串联电压分配对比条（彩色与黑白打印均清晰可辨） ───── */
+.tc-voltage-viz {
+  margin: 7px 0 8px 0;
+  break-inside: avoid;
+}
+.tc-bar-track {
+  display: flex;
+  width: 100%;
+  height: 26px;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1pt solid var(--tc-ink);
+}
+.tc-bar-seg-a {
+  width: 71.4%;
+  background: var(--tc-orange);
+  color: #FFFFFF;
+  font-size: 9.5pt;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tc-bar-seg-b {
+  width: 28.6%;
+  background: var(--tc-orange-soft);
+  color: var(--tc-orange-ink);
+  border-left: 1pt solid var(--tc-ink);
+  font-size: 9.5pt;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+body.print-bw .tc-bar-seg-a {
+  background: #2C313C;
+  color: #FFFFFF;
+}
+body.print-bw .tc-bar-seg-b {
+  background: #E7E9EE;
+  color: #1E2330;
+}
+.tc-bar-scale {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 3px;
+  font-size: 9.2pt;
+  color: var(--tc-ink-2);
+}
+.tc-bar-scale strong { color: var(--tc-orange-ink); }
+
+/* 规范结论答句 */
+.tc-conclusion {
+  margin: 7px 0 7px 0;
+  padding: 6px 11px;
+  border-left: 3pt solid var(--tc-ink);
+  background: var(--tc-surface-gray);
+  font-size: 10.2pt;
+  break-inside: avoid;
+}
+.tc-conclusion strong { color: var(--tc-ink); }
+
+/* 读图自检轻量底栏 */
+.tc-selfcheck-line {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 0.75pt solid var(--tc-line);
+  font-size: 9.3pt;
+  color: var(--tc-ink-2);
+  break-inside: avoid;
+}
+.tc-selfcheck-line strong {
+  color: var(--tc-orange-ink);
+  margin-right: 5px;
+}
+
+/* 阶段衔接分页（仅用于显式两阶段示范；AI 自由流式生成时可省略此 class 实现完全自动分页） */
+.tc-stage-break {
+  break-before: page;
+  page-break-before: always;
+}

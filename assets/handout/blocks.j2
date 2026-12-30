@@ -1,0 +1,42 @@
+{% macro block(b) %}
+{% set k=b.type %}
+{% if k=='paragraph' %}<p>{{ b.text|rich }}</p>
+{% elif k=='step' %}
+<section class="tc-comp-step"><div class="tc-step-head">
+<span class="tc-step-badge">{{ b.number }}</span>
+<h2 class="tc-step-title">{{ b.title }}</h2></div>
+<div class="tc-step-body">{% for child in b.blocks %}{{ block(child) }}{% endfor %}</div></section>
+{% elif k=='stage_heading' %}
+<div class="tc-part-heading">{% if b.kicker %}<div class="tc-part-kicker">{{ b.kicker }}</div>{% endif %}
+<h2 class="tc-part-title">{{ b.title }}</h2></div>
+{% if b.lead %}<p class="tc-doc-lead">{{ b.lead|rich }}</p>{% endif %}
+{% elif k=='given' %}
+<div class="tc-comp-given"><span class="tc-given-title">{{ b.label|default('已知条件') }}</span>
+{% for item in b['items'] %}<span class="tc-given-item"><span class="tc-given-dot">·</span>{{ item|rich }}</span>
+{% endfor %}</div>
+{% elif k in ['problem','thinking'] %}
+<div class="tc-comp-{{ k }}"><div class="tc-comp-label{% if k=='problem' %} tc-comp-label-dark{% endif %}">{{ b.label|default(labels[k]) }}</div>
+<p>{{ b.text|rich }}</p></div>
+{% elif k=='formula' %}
+<div class="tc-comp-formula">{% for row in b.rows %}
+<div class="tc-formula-row"><span class="tc-formula-tag">{{ row.tag }}</span>
+<div class="tc-math">{{ row.latex|math }}</div></div>{% endfor %}</div>
+{% elif k=='answer' %}
+<div class="tc-comp-answer"><strong>{{ b.label|default('自测参考答案') }}</strong>
+{% if b.latex %}<span class="tc-math" style="font-size:10pt">{{ b.latex|math }}</span>{% else %}{{ b.text|rich }}{% endif %}</div>
+{% elif k=='conclusion' %}<div class="tc-conclusion">{{ b.text|rich }}</div>
+{% elif k=='table' %}
+<table class="tc-table"><thead><tr>{% for cell in b.columns %}
+<th{% if loop.index0 in b.numeric %} class="num"{% endif %}{% if b.widths %} style="width:{{ b.widths[loop.index0] }}%"{% endif %}>{{ cell|rich }}</th>
+{% endfor %}</tr></thead><tbody>{% for row in b.rows %}<tr>
+{% for cell in row %}<td{% if loop.index0 in b.numeric %} class="num"{% endif %}>{{ cell|rich }}</td>{% endfor %}
+</tr>{% endfor %}</tbody></table>
+{% elif k=='bar_compare' %}
+<div class="tc-voltage-viz"><div class="tc-bar-track">
+{% for label in b.labels %}<div class="tc-bar-seg-{{ 'ab'[loop.index0] }}" style="width:{{ (100*b['values'][loop.index0]/(b['values']|sum))|round(1) }}%">{{ label|rich }}</div>{% endfor %}
+</div><div class="tc-bar-scale">{% for n in b.notes %}<span>{{ n|rich }}</span>{% endfor %}</div></div>
+{% elif k=='figure' %}{% include 'figure.j2' %}
+{% else %}
+<div class="tc-comp-{{ k }}"><span class="tc-{{ k }}-{{ 'badge' if k=='concept' else 'tag' }}">{{ b.label|default(labels[k]) }}</span>{{ b.text|rich }}</div>
+{% endif %}
+{% endmacro %}
