@@ -717,3 +717,28 @@ test('错数相同先选题多的，缺题由其他错点补足，重播和同�
     p.picks,
   );
 });
+
+import {simpleTopic,difficulty} from '../lib/daily-selection.js';
+test('难度偏好、缺口、手选上限和升序',()=>{
+ const bank=['甲','乙','丙','丁','戊'].map((id,i)=>({id,stem:id,auto:true,topic:'t',difficulty:difficulty([3,5,1,4,null][i])}));
+ const choose=input=>recommend(bank,[],{count:1,...input});
+ assert.equal(choose({}).picks[0].difficulty,'中等');
+ assert.equal(choose({difficulty:'基础'}).picks[0].difficulty,'基础');
+ const p=choose({difficulty:'不限',count:4});
+ assert.deepEqual(p.picks.map(q=>q?.difficulty),['基础','中等','未标难度',undefined]);
+ assert.equal(p.gaps[0].missing,1);
+ assert.throws(()=>choose({count:2,picks:['乙','丁']}),/最多/);
+ assert.deepEqual(choose({count:2,picks:['乙','甲']}).picks.map(q=>q.id),['甲','乙']);
+});
+test('核对后改分改标题再次检查，内部标记不外发',async t=>{
+ const m=mock(t);
+ assert.equal(simpleTopic('第6章 反比例函数（待核对） · 图像与性质'),'反比例函数');
+ assert.equal(simpleTopic('第1章 相似三角形 · 相似三角形的性质'),'相似三角形的性质');
+ const preview=opts=>run({action:'preview',...opts});
+ assert.equal((await preview({})).points,5);
+ await assert.rejects(preview({titleSuffix:'第1天打卡'}),/打卡/);
+ await assert.rejects(preview({points:-1}),/分值/);
+ const p=await preview({points:7,titleSuffix:'反比例函数（待核对）'});
+ assert.equal(p.title,'每日练习 2 · 反比例函数');
+ await confirm(p);assert.ok(m.saved.every(i=>i.score===7));
+});
