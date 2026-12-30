@@ -772,7 +772,7 @@ test('核对后改分改标题再次检查，内部标记不外发',async t=>{
  await confirm(p);assert.ok(m.saved.every(i=>i.score===7));
 });
 
-import {feedback, feedbackItem, checkCopy, draftFeedback, pageFeedback} from '../lib/daily-feedback.js';
+import {feedbackSummary, refineNotes, feedback, feedbackItem, checkCopy, draftFeedback, pageFeedback} from '../lib/daily-feedback.js';
 function exercise(states=[true,true,true,false,true],events=[]){
   const items=states.map((right,i)=>({id:'item'+i,detail:feedbackItem(
     {answers:{item:{q:right?'D':'A'}}},
@@ -781,11 +781,11 @@ function exercise(states=[true,true,true,false,true],events=[]){
     {right,score:right?5:0,max:5},i+1,['模拟学员'])}));
   return feedback({id:'h',attemptId:'att',time:'2026-12-01',items},events);
 }
-const sampleDraft={shortNames:['排球过网','货车过拱门','设计喷泉','喷头下降多少','靠墙围菜地'],contrast:'先代入横坐标，再比较高度。',methods:Array(5).fill('配方找出顶点'),idea:'将函数写为 $y=(x-2)^2+1$，读出顶点。',example:'求二次函数的顶点坐标。',observation:'第 4 题选 A，正确选项是 D。',next:'练习把二次函数化成顶点式。'};
+const sampleDraft={shortNames:['排球过网','货车过拱门','设计喷泉','喷头下降多少','靠墙围菜地'],contrast:'先代入横坐标，再比较高度。',methods:Array(5).fill('配方找出顶点'),idea:'将函数写为 $y=(x-2)^2+1$，读出顶点。',example:'求二次函数的顶点坐标。',observation:'排球、拱门、喷泉、菜地都做对了，抛物线整体下移还要再练。',next:'练习把二次函数化成顶点式。'};
 test('默认文字按实际评分；无同类题留空，关联只用此前同一知识点的错题',()=>{
   const r=exercise();
   assert.deepEqual([r.correct,r.score,r.total,r.number,r.rows[3].original,r.rows[3].answer],[4,20,25,'4','A','D']);
-  assert.equal(r.summary.split('。').filter(Boolean).length,3);
+  assert.equal(r.summary,'今天练的是二次函数的简单应用，5 道对了 4 道。第 4 题需要再练。');
   assert.doesNotMatch(JSON.stringify(r),/模拟学员|待核对|已掌握|进步/);
   assert.deepEqual(r.rows[0].related,[]);
   const related=exercise([true],[{time:'2026-11-01',items:[{topic:'t',number:'22(3)'},{topic:'other',number:'5'}]},{time:'2026-12-02',items:[{topic:'t',number:'6'}]}]);
@@ -826,7 +826,7 @@ test('只向模型提供脱敏题目、解析与作答；禁止猜测、个人�
 test('一页图五道含公式、全对代表题、超长拒绝',async()=>{
  const render=(r,draft=sampleDraft)=>pageFeedback({},{action:'feedbackPreview',subject:'数学',revision:r.revision,draft},r);
  for(const r of [exercise(),exercise(Array(5).fill(true))]){
- const {inline}=await render(r);assert.match(inline,/^data:image\/png;base64,iVBOR/);
+ const {inline,checkedSummary}=await render(r);assert.equal(checkedSummary,undefined);assert.match(inline,/^data:image\/png;base64,iVBOR/);
  assert.equal(Buffer.from(inline.split(',')[1],'base64').readUInt32BE(16),2160);
  }
  await assert.rejects(render(exercise(),{...sampleDraft,idea:'请精简'.repeat(300)}),/一页放不下/);
@@ -855,11 +855,16 @@ test('一对一关系才写题号，多个对应不猜，试卷同类只概括�
  const e={time:'2026-10-01',items:[{topic:'t',questionIds:['item0','item1'],number:'22(2)'},{topic:'t',questionIds:['item1'],number:'19'}]};
  const report=exercise(undefined,[e]);
  assert.deepEqual(report.rows.map(q=>q.related),[['22(2)'],[],[],[],[]]);
- assert.match(report.summary,/今天练的是二次函数的简单应用，5 道对了 4 道。第 4 题需要再练，考的是/);
+ assert.match(report.summary,/今天练的是二次函数的简单应用，5 道对了 4 道。第 4 题需要再练。$/);
  assert.doesNotMatch(report.summary,/未得满分/);
  const data={...report,title:'每日练习 1',grade:'九年级',subject:'数学',detail:'同类知识点在试卷中错过',rows:report.rows.map((q,i)=>({...q,shortName:sampleDraft.shortNames[i],method:sampleDraft.methods[i]})),chosen:'A. 第①步',expected:'D. 第④步'};
  const html=practiceMarkup({...data,preview:true},'',String,'');
  assert.equal(html.match(/<th>/g).length,4);
+ assert.equal(html.match(/<td class="n">/g).length,5);
+ const unlinked=practiceMarkup({...data,rows:data.rows.map(q=>({...q,related:[]}))},'',String,'');
+ assert.equal(unlinked.match(/<th>/g).length,3);
+ assert.doesNotMatch(unlinked,/对应试卷|<td class="n">|<table class="linked">/);
+ assert.match(unlinked,/<th>题目<\/th><th>核心方法<\/th><th>情况<\/th>/);
  assert.equal(html.match(/同类知识点在试卷中错过/g).length,1);
  assert.doesNotMatch(html,/<th>知识点|<th>正确答案|<th>本次答案/);
  for(const text of ['本次完成','本次进步','预览 · 待老师确认','九年级','每日练习 1','排球过网','第①步','第④步'])assert.ok(html.includes(text));
@@ -876,10 +881,31 @@ test('部分起草异常只标该项，短名十字，模型不可用仍可以�
  assert.match(blank.notice,/手动/);
  assert.equal(blank.draft.methods.length,5);
  const out=await pageFeedback({},{...args,action:'feedbackExport',confirm:true,draft:sampleDraft},r);
+ assert.match(out.checkedSummary,/考的是配方找出顶点。$/);
  assert.equal(Buffer.from(out.inline.split(',')[1],'base64').readUInt32BE(20),3184);
 });
 test('右侧展示原作答快照的选项内容，不拿现题库的其他版本代替',()=>{
  const q=feedbackItem({answers:{x:{q:'A'}}},{id:'x',question:{content:'学校要靠一面墙',correct_option:'D',options:['第①步','第②步','第③步','第④步']}},{options:['A. 旧版本']},{},4,[]);
  assert.equal(fullAnswer(q,q.original),'A. 第①步');
  assert.equal(fullAnswer(q,q.answer),'D. 第④步');
+});
+test('文字仅引用核对后的具体方法，不重复知识点或承诺下次安排',()=>{
+ const report=exercise();
+ const methods=sampleDraft.methods.slice();
+ methods[3]='抛物线整体下移后高度怎么变';
+ const text=feedbackSummary(report,{methods,next:'继续练习配方法'});
+ assert.equal(text,'今天练的是二次函数的简单应用，5 道对了 4 道。第 4 题需要再练，考的是抛物线整体下移后高度怎么变。');
+ methods[3]=report.rows[3].name;
+ assert.equal(feedbackSummary(report,{methods}),report.summary);
+});
+test('学习观察按情境归纳，错在哪里只保留做法，已合规内容不改',()=>{
+ const report=exercise();
+ const method='第④步应比较池边的高度：下移前是 1.75 米，所以喷头要降 1.75 米。';
+ const raw={...sampleDraft,observation:'5 道对了 4 道，第 4 题选 A，正确答案为 D。',contrast:'选 A、正确为 D，'+method};
+ const notes=refineNotes(report,raw);
+ assert.equal(notes.observation,'排球过网、货车过拱门、设计喷泉、靠墙围菜地都做对了，喷头下降多少还要再练。');
+ assert.equal(notes.contrast,method);
+ assert.deepEqual(inspectDraft(report,notes).issues,{});
+ assert.deepEqual(refineNotes(report,sampleDraft),sampleDraft);
+ assert.deepEqual(Object.keys(inspectDraft(report,raw).issues).sort(),['contrast','observation']);
 });
