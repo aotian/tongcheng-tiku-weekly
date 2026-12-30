@@ -102,6 +102,7 @@ function mock(t) {
         schoolId: 'school',
       };
     }
+    if(path==='school-library')return {schools:[{id:'school',name:'示范校区'}]};
     if (path === 'exam-preview') return { links: [{ problem_id: 'h' }] };
     if (path === 'homework-v2/old/roster')
       return { students: [{ student_id: 's', current_attempt_id: 'att', submission_status: 'graded' }] };
@@ -221,7 +222,7 @@ test('预览后内容漂移拒绝发布，小结只采用有效评分', async (t
   const m = mock(t);
   const p = await run({ action: 'preview' });
   assert.equal(p.reports.length, 1);
-  assert.match(p.reports[0].summary, /答对 4 题/);
+  assert.match(p.reports[0].summary, /5 道对了 4 道/);
   assert.doesNotMatch(p.reports[0].summary, /忘记|清楚/);
   m.questions[0].content = '新题干';
   await assert.rejects(confirm(p), /变化/);
@@ -317,6 +318,18 @@ if (process.env.DAILY_PANEL_OUTPUT)
     await dialog.getByText('暂无错题记录，以下按可选题数量推荐').waitFor();
     await dialog.getByText('练习 1 还没提交').waitFor();
     await snap('暂无错题');
+    const oldTime = m.assignments[2].created_at;
+    m.assignments[2].created_at=new Date().toISOString();
+    await dialog.getByText('上一步，选学生').click();
+    await page.dispatchEvent('#dpCount','input');
+    await page.click('#dpSuggest');
+    await dialog.getByText('只读核对',{exact:true}).click();
+    await dialog.getByText(/这里只能查看选题/).waitFor();
+    assert.equal(await dialog.getByText('确认布置给这 1 名学生').count(),0);
+    assert.equal(await page.inputValue('#dpPoints'),'5');
+    assert.equal(await page.isEditable('#dpPoints'),false);
+    await dialog.getByText('返回换题').click();
+    m.assignments[2].created_at=oldTime;
     fixtureReport();
     addReport({ questions: [{ number: '3', verdict: '错', topic: '未配置' }] });
     const originalBatch = {
@@ -358,9 +371,25 @@ if (process.env.DAILY_PANEL_OUTPUT)
     await page.locator('.dpReview').click();
     await dialog.getByText('确认布置给这 1 名学生').waitFor();
     await snap('预览确认');
-    await dialog.getByText('家长小结', { exact: true }).click();
+    await dialog.getByText('练习反馈', { exact: true }).click();
     await page.waitForSelector('#daily .copy');
-    await snap('家长小结');
+    await snap('练习反馈');
+    assert.equal(await dialog.getByText('复制文字',{exact:true}).isDisabled(),true);
+    assert.equal(await dialog.locator('.dpEditor img').count(),0);
+    await dialog.getByText('确认文字',{exact:true}).click();
+    await page.waitForSelector('#daily button:enabled:text("复制文字")');
+    await page.fill('#daily .copy','重新编辑');
+    assert.ok(await dialog.getByText('复制文字',{exact:true}).isDisabled());
+    await dialog.getByText('一页图',{exact:true}).click();
+    await dialog.locator('.dpPair').first().waitFor();
+    assert.match(await dialog.innerText(),/手动填写/);
+    const field=dialog.locator('.dpEditor textarea').first();
+    await field.fill('粗心');
+    assert.match(await dialog.innerText(),/请核实/);
+    await field.fill('排球过网');
+    await dialog.getByText('更新预览',{exact:true}).click();
+    await dialog.getByText(/请修改标出的内容/).waitFor();
+    assert.equal(await field.inputValue(),'排球过网');
     assert.deepEqual(errors, []);
     assert.equal(m.writes.length, 0);
   });
@@ -374,7 +403,7 @@ test('重置不计错，删除不计次，按评分记录满分判定，未提�
   const p = await run({});
   assert.ok(!p.picks.some((q) => q?.id === 'a'));
   assert.equal(p.selected[0].wrong, 1);
-  assert.match(p.reports[0].summary, /答对 4 题/);
+  assert.match(p.reports[0].summary, /5 道对了 4 道/);
   m.assignments[2].status = 'closed';
   assert.equal((await run({})).picks[0].id, 'a');
   m.assignments[0].status = 'deleted';
@@ -716,4 +745,167 @@ test('错数相同先选题多的，缺题由其他错点补足，重播和同�
     recommend(bank, records, { topics: ['a', 'b'], count: 4, picks: p.picks.map((x) => x.id) }).picks,
     p.picks,
   );
+});
+
+import {simpleTopic,difficulty} from '../lib/daily-selection.js';
+test('难度偏好、缺口、手选上限和升序',()=>{
+ const bank=['甲','乙','丙','丁','戊'].map((id,i)=>({id,stem:id,auto:true,topic:'t',difficulty:difficulty([3,5,1,4,null][i])}));
+ const choose=input=>recommend(bank,[],{count:1,...input});
+ assert.equal(choose({}).picks[0].difficulty,'中等');
+ assert.equal(choose({difficulty:'基础'}).picks[0].difficulty,'基础');
+ const p=choose({difficulty:'不限',count:4});
+ assert.deepEqual(p.picks.map(q=>q?.difficulty),['基础','中等','未标难度',undefined]);
+ assert.equal(p.gaps[0].missing,1);
+ assert.throws(()=>choose({count:2,picks:['乙','丁']}),/最多/);
+ assert.deepEqual(choose({count:2,picks:['乙','甲']}).picks.map(q=>q.id),['甲','乙']);
+});
+test('核对后改分改标题再次检查，内部标记不外发',async t=>{
+ const m=mock(t);
+ assert.equal(simpleTopic('第6章 反比例函数（待核对） · 图像与性质'),'反比例函数');
+ assert.equal(simpleTopic('第1章 相似三角形 · 相似三角形的性质'),'相似三角形的性质');
+ const preview=opts=>run({action:'preview',...opts});
+ assert.equal((await preview({})).points,5);
+ await assert.rejects(preview({titleSuffix:'第1天打卡'}),/打卡/);
+ await assert.rejects(preview({points:-1}),/分值/);
+ const p=await preview({points:7,titleSuffix:'反比例函数（待核对）'});
+ assert.equal(p.title,'每日练习 2 · 反比例函数');
+ await confirm(p);assert.ok(m.saved.every(i=>i.score===7));
+});
+
+import {feedbackSummary, refineNotes, feedback, feedbackItem, checkCopy, draftFeedback, pageFeedback} from '../lib/daily-feedback.js';
+function exercise(states=[true,true,true,false,true],events=[]){
+  const items=states.map((right,i)=>({id:'item'+i,detail:feedbackItem(
+    {answers:{item:{q:right?'D':'A'}}},
+    {id:'item',question:{content:'模拟学员 求顶点',correct_option:'D',analysis:'用配方法'}},
+    {topic:'t',name:'二次函数的简单应用（待核对）'},
+    {right,score:right?5:0,max:5},i+1,['模拟学员'])}));
+  return feedback({id:'h',attemptId:'att',time:'2026-12-01',items},events);
+}
+const sampleDraft={shortNames:['排球过网','货车过拱门','设计喷泉','喷头下降多少','靠墙围菜地'],contrast:'先代入横坐标，再比较高度。',methods:Array(5).fill('配方找出顶点'),idea:'将函数写为 $y=(x-2)^2+1$，读出顶点。',example:'求二次函数的顶点坐标。',observation:'排球、拱门、喷泉、菜地都做对了，抛物线整体下移还要再练。',next:'练习把二次函数化成顶点式。'};
+test('默认文字按实际评分；无同类题留空，关联只用此前同一知识点的错题',()=>{
+  const r=exercise();
+  assert.deepEqual([r.correct,r.score,r.total,r.number,r.rows[3].original,r.rows[3].answer],[4,20,25,'4','A','D']);
+  assert.equal(r.summary,'今天练的是二次函数的简单应用，5 道对了 4 道。第 4 题需要再练。');
+  assert.doesNotMatch(JSON.stringify(r),/模拟学员|待核对|已掌握|进步/);
+  assert.deepEqual(r.rows[0].related,[]);
+  const related=exercise([true],[{time:'2026-11-01',items:[{topic:'t',number:'22(3)'},{topic:'other',number:'5'}]},{time:'2026-12-02',items:[{topic:'t',number:'6'}]}]);
+  assert.deepEqual(related.rows[0].related,[]);assert.ok(related.rows[0].sameTopic);
+  assert.deepEqual(related.progress,['1']);
+  assert.match(related.summary,/这次全对/);
+});
+test('文字和图片只开放给面板；确认及版本校验；待批改禁用',async t=>{
+ const m=mock(t);
+ const {reports:[r]}=await run({action:'summary'});
+ assert.equal(r.correct,4);
+ const request={action:'feedbackText',homeworkId:r.id,revision:r.revision,text:r.summary};
+ await assert.rejects(run(request),/确认/);
+ await assert.rejects(dailyPractice(service,{...input,...request,confirm:true}),/面板/);
+ assert.equal((await run({...request,confirm:true})).text,r.summary);
+ await assert.rejects(run({...request,confirm:true,revision:'old'}),/变化/);
+ await assert.rejects(pageFeedback({}, {...request,action:'feedbackExport'},r),/确认/);
+ const pending=exercise([true,null]);
+ assert.match(pending.summary,/待批改/);
+ await assert.rejects(pageFeedback({},{action:'feedbackExport',confirm:true,revision:pending.revision},pending),/待批改/);
+ assert.equal(m.writes.length,0);
+});
+test('只向模型提供脱敏题目、解析与作答；禁止猜测、个人信息及无依据掌握',async()=>{
+ const r=exercise();
+ await assert.rejects(draftFeedback(()=>null,r),/隐私/);
+ const safe=exercise();
+ for(const q of safe.rows){q.stem='学校要靠一面墙';q.hidden=false}
+ const adapter={prepareCall:async({provider,model})=>{assert.equal(model,'selected');assert.equal(provider,'local');return {async *stream({system,messages}){
+  assert.match(system,/不猜错因/);
+  const s=messages[0].content[0].text;
+  assert.match(s,/用配方法/);assert.match(s,/学校要靠一面墙/);assert.doesNotMatch(s,/模拟学员|attemptId|studentId|示范学校/);
+  yield {type:'text-delta',text:JSON.stringify(sampleDraft)};
+ }}}};
+ assert.deepEqual(await draftFeedback(()=>adapter,safe,{provider:'local',model:'selected'}),sampleDraft);
+ for(const s of ['模拟学员','账号123','xx@example.com','实验中学','测试校区','13800138000'])assert.throws(()=>checkCopy(s,['模拟学员','账号123','实验中学','测试校区']));
+ for(const s of ['已掌握','这次粗心','学校要靠一面墙','实验学校','因为姓名和账号都有进步'])assert.equal(checkCopy(s),s);
+});
+test('一页图五道含公式、全对代表题、超长拒绝',async()=>{
+ const render=(r,draft=sampleDraft)=>pageFeedback({},{action:'feedbackPreview',subject:'数学',revision:r.revision,draft},r);
+ for(const r of [exercise(),exercise(Array(5).fill(true))]){
+ const {inline,checkedSummary}=await render(r);assert.equal(checkedSummary,undefined);assert.match(inline,/^data:image\/png;base64,iVBOR/);
+ assert.equal(Buffer.from(inline.split(',')[1],'base64').readUInt32BE(16),2160);
+ }
+ await assert.rejects(render(exercise(),{...sampleDraft,idea:'请精简'.repeat(300)}),/一页放不下/);
+});
+import {inspectDraft,fullAnswer} from '../lib/daily-feedback.js';
+import {practiceMarkup} from '../lib/feedback-page.js';
+test('不限可手动选多道难题，不自动补难题，其他两档仍限一题',()=>{
+ const bank=['甲','乙','丙'].map((id,i)=>({id,stem:id,topic:'t',auto:true,difficulty:i?'难':'基础'}));
+ const plan=(difficulty,picks)=>recommend(bank,[],{difficulty,count:3,topics:['t'],picks});
+ for(const level of ['基础','中等','不限'])assert.equal(plan(level).gaps[0].missing,2);
+ const picks=['甲','乙','丙'];
+ for(const level of ['基础','中等'])assert.throws(()=>plan(level,picks),/最多/);
+ assert.deepEqual(plan('不限',picks).picks.map(q=>q.id),picks);
+ assert.ok(plan('不限',['甲','乙',null]).alternatives[2].some(q=>q.id==='丙'));
+});
+test('不替换题干，普通学校名和普通词不拦，只拦真实校区、账号、联系方式',()=>{
+ for(const stem of ['学校要靠一面墙','实验学校','因为有进步，学校要求写姓名、账号']){
+  const q=feedbackItem({},{question:{content:stem}},null,{},1,['示范学校']);
+  assert.equal(q.stem,stem);assert.equal(q.hidden,false);
+ }
+ const problem={content:'实验学校'};
+ assert.ok(feedbackItem({},{question:problem},null,{},1,['实验学校']).hidden);
+ assert.equal(problem.content,'实验学校');
+});
+test('一对一关系才写题号，多个对应不猜，试卷同类只概括一次',()=>{
+ const e={time:'2026-10-01',items:[{topic:'t',questionIds:['item0','item1'],number:'22(2)'},{topic:'t',questionIds:['item1'],number:'19'}]};
+ const report=exercise(undefined,[e]);
+ assert.deepEqual(report.rows.map(q=>q.related),[['22(2)'],[],[],[],[]]);
+ assert.match(report.summary,/今天练的是二次函数的简单应用，5 道对了 4 道。第 4 题需要再练。$/);
+ assert.doesNotMatch(report.summary,/未得满分/);
+ const data={...report,title:'每日练习 1',grade:'九年级',subject:'数学',detail:'同类知识点在试卷中错过',rows:report.rows.map((q,i)=>({...q,shortName:sampleDraft.shortNames[i],method:sampleDraft.methods[i]})),chosen:'A. 第①步',expected:'D. 第④步'};
+ const html=practiceMarkup({...data,preview:true},'',String,'');
+ assert.equal(html.match(/<th>/g).length,4);
+ assert.equal(html.match(/<td class="n">/g).length,5);
+ const unlinked=practiceMarkup({...data,rows:data.rows.map(q=>({...q,related:[]}))},'',String,'');
+ assert.equal(unlinked.match(/<th>/g).length,3);
+ assert.doesNotMatch(unlinked,/对应试卷|<td class="n">|<table class="linked">/);
+ assert.match(unlinked,/<th>题目<\/th><th>核心方法<\/th><th>情况<\/th>/);
+ assert.equal(html.match(/同类知识点在试卷中错过/g).length,1);
+ assert.doesNotMatch(html,/<th>知识点|<th>正确答案|<th>本次答案/);
+ for(const text of ['本次完成','本次进步','预览 · 待老师确认','九年级','每日练习 1','排球过网','第①步','第④步'])assert.ok(html.includes(text));
+ const final=practiceMarkup({...data,progress:false},'',String,'');
+ assert.match(final,/本次重点/);assert.doesNotMatch(final,/预览 · 待老师确认/);
+});
+test('部分起草异常只标该项，短名十字，模型不可用仍可以手动填完导出',async()=>{
+ const r=exercise();
+ const partial=inspectDraft(r,{...sampleDraft,shortNames:['一二三四五六七八九十甲',...sampleDraft.shortNames.slice(1)]});
+ assert.deepEqual(Object.keys(partial.issues),['shortNames0']);
+ assert.equal(partial.draft.idea,sampleDraft.idea);
+ const args={action:'feedbackDraft',subject:'数学',revision:r.revision};
+ const blank=await pageFeedback({},args,r);
+ assert.match(blank.notice,/手动/);
+ assert.equal(blank.draft.methods.length,5);
+ const out=await pageFeedback({},{...args,action:'feedbackExport',confirm:true,draft:sampleDraft},r);
+ assert.match(out.checkedSummary,/考的是配方找出顶点。$/);
+ assert.equal(Buffer.from(out.inline.split(',')[1],'base64').readUInt32BE(20),3184);
+});
+test('右侧展示原作答快照的选项内容，不拿现题库的其他版本代替',()=>{
+ const q=feedbackItem({answers:{x:{q:'A'}}},{id:'x',question:{content:'学校要靠一面墙',correct_option:'D',options:['第①步','第②步','第③步','第④步']}},{options:['A. 旧版本']},{},4,[]);
+ assert.equal(fullAnswer(q,q.original),'A. 第①步');
+ assert.equal(fullAnswer(q,q.answer),'D. 第④步');
+});
+test('文字仅引用核对后的具体方法，不重复知识点或承诺下次安排',()=>{
+ const report=exercise();
+ const methods=sampleDraft.methods.slice();
+ methods[3]='抛物线整体下移后高度怎么变';
+ const text=feedbackSummary(report,{methods,next:'继续练习配方法'});
+ assert.equal(text,'今天练的是二次函数的简单应用，5 道对了 4 道。第 4 题需要再练，考的是抛物线整体下移后高度怎么变。');
+ methods[3]=report.rows[3].name;
+ assert.equal(feedbackSummary(report,{methods}),report.summary);
+});
+test('学习观察按情境归纳，错在哪里只保留做法，已合规内容不改',()=>{
+ const report=exercise();
+ const method='第④步应比较池边的高度：下移前是 1.75 米，所以喷头要降 1.75 米。';
+ const raw={...sampleDraft,observation:'5 道对了 4 道，第 4 题选 A，正确答案为 D。',contrast:'选 A、正确为 D，'+method};
+ const notes=refineNotes(report,raw);
+ assert.equal(notes.observation,'排球过网、货车过拱门、设计喷泉、靠墙围菜地都做对了，喷头下降多少还要再练。');
+ assert.equal(notes.contrast,method);
+ assert.deepEqual(inspectDraft(report,notes).issues,{});
+ assert.deepEqual(refineNotes(report,sampleDraft),sampleDraft);
+ assert.deepEqual(Object.keys(inspectDraft(report,raw).issues).sort(),['contrast','observation']);
 });
