@@ -233,6 +233,8 @@ window.__ModuleLoader__.load({
     // owns the workspace. Moving the live surface preserves unsaved form state.
     const slots = new Set();
     let workspace;
+    // Read the same live selection the DSH model picker shows. No remembered provider.
+    let selectedModel;
     function createWorkspace(t) {
       const dock = document.createElement('aside');
       dock.id = 'weekly-course-dock';
@@ -308,6 +310,7 @@ window.__ModuleLoader__.load({
           if (current !== frame) return;
           // Chromium fires load even for a 404 or a blocked navigation.
           try {
+            current.contentWindow.weeklyModelSelection = () => selectedModel?.();
             const doc = current.contentDocument;
             if (!doc?.querySelector('#shell') || !doc.getElementById('loginBar')) return fail();
             const ready = () => {
@@ -423,6 +426,23 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
+        ctx.inject?.(['sessions','modelDirectories','remote','remote:models'], scope => {
+          selectedModel = async () => {
+            const sessions = Object.values(scope.sessions.list.getSnapshot().byId);
+            const active = sessions.find(s => s.retainedBy?.mainView > 0);
+            if (!active) {
+              const catalog = await scope.remote.models.catalog();
+              if(!catalog.ok || !catalog.value.default)return;
+              const {provider,model}=catalog.value.default;
+              return {provider,model};
+            }
+            const state = await scope.modelDirectories.directoryFor(active.id).load();
+            if (!state.routable || state.pending || !state.current) return;
+            const {provider,model}=state.current;
+            return {provider,model};
+          };
+          scope.effect(()=>()=>{selectedModel=undefined});
+        });
         ctx.effect(() => () => workspace?.dispose(), 'tiku-weekly: embedded page');
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'tiku-weekly: dictionaries');
         const t = ctx.locale.bind(NS);

@@ -70,6 +70,23 @@ if (process.env.WEEKLY_PANEL_CHROME && process.env.WEEKLY_REACT_ROOT)
           load: ({ factory }) =>
             factory(() => React).apply({
               effect: (f) => f(),
+              inject: (_, fn) =>
+                fn({
+                  effect: (f) => f(),
+                  sessions: {
+                    list: {
+                      getSnapshot: () => ({ byId: { one: { id: 'one', retainedBy: { mainView: 1 } } } }),
+                    },
+                  },
+                  modelDirectories: {
+                    directoryFor: (id) => ({
+                      load: async () => ({
+                        routable: true,
+                        current: { provider: id, model: window.activeModel },
+                      }),
+                    }),
+                  },
+                }),
               locale: { register: () => () => {}, bind: () => (key) => key },
               slots: {
                 inject: (_, f) => f(),
@@ -88,6 +105,13 @@ if (process.env.WEEKLY_PANEL_CHROME && process.env.WEEKLY_REACT_ROOT)
     const frame = page.locator('iframe');
     const field = page.frameLocator('iframe').locator('#account');
     await field.fill('fixture');
+    for (const model of ['a', 'b']) {
+      const chosen = await page.evaluate(async (m) => {
+        window.activeModel = m;
+        return document.querySelector('iframe').contentWindow.weeklyModelSelection();
+      }, model);
+      assert.deepEqual(chosen, { provider: 'one', model });
+    }
     assert.equal(await frame.count(), 1);
     const fit = async (width) => {
       await page.waitForFunction(
