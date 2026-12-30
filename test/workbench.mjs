@@ -43,7 +43,7 @@ if (process.env.WEEKLY_PANEL_CHROME)
         url = new URL(req.url()),
         key = url.pathname.split('/api/')[1];
       if (!key)
-        return route.fulfill({ contentType: 'text/html', body: renderTeacherPage({ panelKey: 'mock' }) });
+        return route.fulfill({ contentType: 'text/html', body: renderTeacherPage({ panelKey: 'a'.repeat(64) }) });
       requests.push(key);
       if (req.method() !== 'GET' && !(key === 'daily' && req.postDataJSON().action === 'subjects'))
         writes.push(key);
@@ -291,3 +291,38 @@ if (process.env.WEEKLY_PANEL_CHROME)
     assert.deepEqual(errors, []);
     assert.deepEqual(writes, []);
   });
+
+if(process.env.WEEKLY_PANEL_CHROME)test('过期只重载页面凭证并恢复读取，写操作不重试，手动刷新与日期检查',async t=>{
+ const {chromium}=createRequire(import.meta.url)(process.env.WEEKLY_PANEL_CHROME);
+ const browser=await chromium.launch({channel:'chrome'});t.after(()=>browser.close());
+ const p=await browser.newPage();p.setDefaultTimeout(4500);
+ let loads=0,fail=false,writes=0,reads=0;
+ await p.route('**/*',route=>{
+   const req=route.request(),key=new URL(req.url()).pathname.split('/api/')[1];
+   if(!key)return fail?route.abort():route.fulfill({contentType:'text/html',body:renderTeacherPage({panelKey:String(++loads).repeat(64)})});
+   if(key==='daily' || key==='mistakes/confirm'){
+     const a=req.postDataJSON().action;
+     if(a==='subjects')return route.fulfill({json:{subject:'数学'}});
+     if(a==='suggest')reads++;else writes++;
+     if(a!=='suggest'||req.headers()['x-tiku-panel-key']==='1'.repeat(64))return route.fulfill({status:403,json:{code:'PANEL_REQUIRED'}});
+     return route.fulfill({json:{selected:[],gaps:[],topics:[],picks:[],existing:[],title:'模拟'}})
+   }
+   return route.fulfill({json:({status:{loggedIn:true,isTeacher:true,session:{},currentVersion:'0.3.46'},classes:{classes:[{id:'g',name:'数学'}]},'class-students':{students:[{id:'s',full_name:'模拟'}]},'mistakes/reviews':[]})[key]||{courses:[],rows:[],plans:[],lessons:[],tasks:[]}});
+ });
+ await p.goto('https://desk.invalid/');await p.click('#dailyOpen');await p.selectOption('#selClass','g');
+ await p.waitForFunction(()=>document.querySelector('#dpSubject').value==='数学');
+ await p.selectOption('#dpStudent','s');await p.fill('#dpCount','6');
+ await p.click('#dpSettings');await p.selectOption('#dpEdition','浙教版');
+ await p.fill('#dpTime','2000-01-01T10:30');await p.click('#dpSuggest');
+ assert.match(await p.innerText('#dpTimeError'),/晚于/);assert.equal(reads,0);
+ await p.fill('#dpTime','2099-01-01T10:30');await p.click('#dpSuggest');
+ await p.waitForFunction(()=>document.querySelector('#dpControls').hidden);
+ assert.equal(reads,2);assert.equal(loads,2);assert.match(await p.innerText('#ctxBar'),/0.3.46/);
+ assert.deepEqual(await p.evaluate(()=>['selClass','dpStudent','dpCount','dpSubject','dpEdition'].map(x=>document.getElementById(x).value)),['g','s','6','数学','浙教版']);
+ const send=path=>p.evaluate(async path=>{try{await api(path,{method:'POST',headers:reviewHeaders(),body:{action:'publish'}})}catch(e){return e.message}},path);
+ assert.match(await send('/daily'),/重新核对/);assert.equal(writes,1);
+ fail=true;assert.match(await send('/mistakes/confirm'),/页面打开太久/);assert.equal(writes,2);
+ fail=false;await p.click('#panelRecovery button');await p.waitForSelector('#panelRecovery',{state:'detached'});
+ await p.click('#btnRefresh');await p.waitForFunction(()=>reviewHeaders()['X-Tiku-Panel-Key'][0]==='5');
+ assert.equal(writes,2);
+});
