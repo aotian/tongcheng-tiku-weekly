@@ -187,6 +187,7 @@ async function replies() {
     ].map((ends) => ({ photo: 1, ends })),
   };
   const audit = {
+    pitfall: true,
     source: true,
     teaching: true,
     privacy: true,
@@ -609,6 +610,23 @@ for (const [label, sequence, message] of [
     /第 1 问.*独立验算不符/,
   ],
   [
+    '提醒没有单独通过审校',
+    [
+      briefReply,
+      blindReply,
+      {
+        privacy: true,
+        source: true,
+        teaching: true,
+        practice: true,
+        parts: [true],
+        figures: [],
+        lines: [],
+      },
+    ],
+    /易错提醒/,
+  ],
+  [
     '终审不通过',
     [briefReply, blindReply, { privacy: true, source: false }],
     /转写未通过/,
@@ -831,4 +849,58 @@ test('教学文字检查范围包含步骤正文', () => {
     /端点/,
   );
   checkTeaching([{ text: '实际长度为正，不能取到端点。' }]);
+});
+import { answerTarget, polynomialConflict } from '../lib/handout-math.js';
+import { teachingReminder } from '../lib/handout-review.js';
+test('恒等式按系数精确比较，符号验算不能冒充最终数值依据', () => {
+  const run = (lhs, rhs, expected = null) =>
+    checkArithmetic([{ equations: [{ lhs, rhs }], expected }]);
+  run('(3-5)^2', '4', '4');
+  run('x*(9-3*x)', '-3*x^2+9*x');
+  run('(x-0.3)^2', 'x²-0.6x+0.09');
+  run('(-5)^2', '25');
+  run('1/3+2/3', '1');
+  for (const [a, b] of [
+    ['x*(x-1)', '0'],
+    ['x*x', 'y*y'],
+    ['x/x', '1'],
+    ['1/(x-1)', '0'],
+    ['sqrt(x²)', 'x'],
+    ['-(2-5)^2', '9'],
+    ['(x+1)^2', 'x²+1'],
+    ['2^10', '1024'],
+    ['(3^2)^2', '81'],
+    ['2(1/3)', '7'],
+  ])
+    assert.throws(() => run(a, b));
+  assert.throws(() => run('x-x+8', '8', '8'), /最终数值/);
+  assert.ok(polynomialConflict('S=3x²−6x（单位）', 'S=3*x^2-5*x'));
+  assert.equal(polynomialConflict('y=x*(x-5)', 'y=x²−5x'), false);
+});
+test('只有题面唯一指明所求量时才统一空标签，保留单位和变量约束', () => {
+  for (const [q, k] of [
+    ['在三角形中，D、E 分别在两边，求 MN 的长度。', 'MN'],
+    ['解方程并检验：4(z+1)=12', 'z'],
+    ['求 k 的值。', 'k'],
+  ]) {
+    assert.equal(answerTarget(q), k);
+    assert.equal(compareScalar('2', k + '=2', answerTarget(q)).expected, '2');
+    assert.ok(compareScalar('2', 'b=2', k).error);
+    assert.ok(compareScalar('2', k + '=2 A', k).error);
+  }
+  assert.ok(compareScalar('2', 'x=2').error);
+  assert.equal(answerTarget('求 x 和 y 的值。'), '');
+  assert.equal(answerTarget('（1）求 x。（2）求 y。', 1), 'y');
+  assert.ok(compareScalar('y=2', 'y=2', 'x').error);
+});
+test('易错提醒给出正向核查依据，不沿用错误反例', () => {
+  assert.match(
+    teachingReminder('解方程并检验', '把移项变号说成错误'),
+    /移项时要变号/,
+  );
+  assert.match(
+    teachingReminder('重物匀速上升', '重力和拉力是同一个力'),
+    /合力为零/,
+  );
+  assert.match(teachingReminder('直角三角形', '相似比算错底数'), /对应顶点/);
 });
