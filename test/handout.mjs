@@ -579,6 +579,11 @@ const blindReply = {
 };
 for (const [label, sequence, message] of [
   [
+    '非实验题返回缺项不误报电路读数',
+    [{ ...briefReply, steps: [{ ...briefReply.steps[0], answer: null }] }],
+    /答案字段不完整.*独立验算/,
+  ],
+  [
     '照片模糊',
     [{ unclear: true, part: 1, field: 'diagram' }],
     /第 1 问的图示标记/,
