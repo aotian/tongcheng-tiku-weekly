@@ -11,11 +11,23 @@ on:
   workflow_dispatch:
 
 jobs:
-  test:
-    strategy:
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  # 发布说明：每次发布前，同一提交必须通过本机 macOS 全量测试和 GitHub Windows 测试。
+  # 在 PR 中记录本机测试的提交号和通过数量。GitHub macOS 仅供参考，若实际测试失败需报告。
+  test-windows:
+    name: test (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node test/contract.mjs
+      - run: node test/paper-intake.mjs
+      - run: node --test test/weekly040.mjs test/weekly039.mjs test/vocab.mjs test/vocab-photo.mjs test/courseware-link.mjs test/courseware-preflight.mjs test/mistakes.mjs test/mistakes-english.mjs test/review-panel.mjs test/one-page.mjs test/daily-practice.mjs test/chat-ref.mjs test/gesp-portability.mjs test/courseware-quick-check.mjs test/courseware-english-review.mjs test/updater.mjs test/paper-bank.mjs test/paper-topics.mjs test/homework-maintenance.mjs
+
+  test-macos:
+    name: test (macos-latest)
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,7 +39,7 @@ jobs:
 
   sync-gitee:
     if: github.event_name != 'pull_request'
-    needs: test
+    needs: test-windows
     runs-on: ubuntu-latest
     steps:
       - name: Checkout with full history
@@ -63,7 +75,7 @@ jobs:
       - run: node test/check-published-update.mjs
 
   pack-tag:
-    needs: test
+    needs: test-windows
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
