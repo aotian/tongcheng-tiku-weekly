@@ -763,3 +763,72 @@ test('易错提醒自身也必须正确变号', () => {
   assert.ok(validTransposition('−3 移项后变为 +3，2.5 移项后为 −2.5'));
   assert.equal(validTransposition('−3 移项后变为 −3'), false);
 });
+import {
+  integerProof,
+  prepareLesson,
+  checkTeaching,
+} from '../lib/handout-review.js';
+test('整数二次最值逐点枚举，双方一致仍须拒绝连续顶点、漏解及错误变量', () => {
+  const model = {
+    a: -4,
+    b: 12,
+    c: 1,
+    lo: -5,
+    hi: 6,
+    scale: 2,
+    shift: 8,
+    part: 2,
+    goal: 'max',
+  };
+  function proof(answer, other = model, alt = answer) {
+    return integerProof(
+      { integerModel: model, answers: ['y=−4x²+12x+1', answer, '自测'] },
+      { integerModel: other, answers: [{}, { answer: alt }] },
+      '整数最大值',
+    );
+  }
+  assert.deepEqual(proof('10 或 12，最大值 9'), {
+    part: 2,
+    points: ['10', '12'],
+    value: '9',
+  });
+  for (const bad of ['10，9', '1，2，9', '10或12，10', '10，12，9.1'])
+    assert.throws(() => proof(bad), /枚举/);
+  assert.throws(() => proof('10，12，9', model, '12，9'), /枚举/);
+  assert.throws(() => proof('10，12，9', { ...model, lo: 0 }), /模型/);
+  assert.throws(
+    () => integerProof({ answers: ['y=x²', '自测'] }, {}, '最小值，整数'),
+    /模型/,
+  );
+  Object.assign(model, { a: 1, b: 2, c: -2, scale: -1, shift: 0, goal: 'min' });
+  assert.equal(proof('1，−3').value, '-3');
+});
+test('按印刷编号拆问，求解和检验同属一问，缺项不可推测', () => {
+  const raw = {
+    ...briefReply,
+    stem: '解方程并代回检验',
+    steps: [{ ...briefReply.steps[0], answer: 0 }],
+  };
+  assert.equal(prepareLesson(raw).steps[0].answer, '0');
+  assert.throws(
+    () => prepareLesson({ ...raw, steps: [...raw.steps, ...raw.steps] }),
+    /拆为多问/,
+  );
+  assert.throws(
+    () => prepareLesson({ ...raw, stem: '（1）求值（2）判断' }),
+    /编号/,
+  );
+  assert.throws(() => prepareLesson({ ...raw, steps: [{}] }), /答案字段/);
+  assert.throws(
+    () => prepareLesson({ ...raw, practice: '如图，更换一个点' }),
+    /图示/,
+  );
+});
+test('教学文字检查范围包含步骤正文', () => {
+  assert.throws(
+    () =>
+      checkTeaching([{ type: 'step', blocks: [{ text: '面积为负或为零' }] }]),
+    /端点/,
+  );
+  checkTeaching([{ text: '实际长度为正，不能取到端点。' }]);
+});
