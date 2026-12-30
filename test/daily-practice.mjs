@@ -317,6 +317,18 @@ if (process.env.DAILY_PANEL_OUTPUT)
     await dialog.getByText('暂无错题记录，以下按可选题数量推荐').waitFor();
     await dialog.getByText('练习 1 还没提交').waitFor();
     await snap('暂无错题');
+    const oldTime = m.assignments[2].created_at;
+    m.assignments[2].created_at=new Date().toISOString();
+    await dialog.getByText('上一步，选学生').click();
+    await page.dispatchEvent('#dpCount','input');
+    await page.click('#dpSuggest');
+    await dialog.getByText('只读核对',{exact:true}).click();
+    await dialog.getByText(/这里只能查看选题/).waitFor();
+    assert.equal(await dialog.getByText('确认布置给这 1 名学生').count(),0);
+    assert.equal(await page.inputValue('#dpPoints'),'5');
+    assert.equal(await page.isEditable('#dpPoints'),false);
+    await dialog.getByText('返回换题').click();
+    m.assignments[2].created_at=oldTime;
     fixtureReport();
     addReport({ questions: [{ number: '3', verdict: '错', topic: '未配置' }] });
     const originalBatch = {
