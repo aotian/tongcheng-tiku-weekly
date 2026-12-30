@@ -643,7 +643,7 @@ for (const [label, sequence, message] of [
   );
 }
 import { diagramBand } from '../lib/handout-vision.js';
-import { shortDocument } from '../lib/handout-prompts.js';
+import { shortDocument, questionLabel } from '../lib/handout-prompts.js';
 test('独立配图按墨迹与留白定位，文字行和被切断的图形不作自动配图', () => {
   const w = 800,
     h = 700,
@@ -664,4 +664,17 @@ test('独立配图按墨迹与留白定位，文字行和被切断的图形不�
   assert.equal(doc.document.blocks[1].type, 'figure');
   g.fill(12, 320 * w, 320 * w + 250);
   assert.equal(diagramBand(g, w, h), null);
+});
+
+test('题号保留实际编号，缺失或生成指令只显示例题', () => {
+  for (const value of [
+    undefined,
+    '第 题，无题号写例题',
+    '第 … 题',
+    '无题号',
+    '',
+  ])
+    assert.equal(questionLabel(value), '例题');
+  for (const value of ['第 36 题', '第十题', '7'])
+    assert.equal(questionLabel(value), value);
 });
