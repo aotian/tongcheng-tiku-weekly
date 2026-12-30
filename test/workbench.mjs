@@ -92,6 +92,7 @@ if (process.env.WEEKLY_PANEL_CHROME)
             : {
                 students: [
                   {
+                    student_id: mode==='feedback'?'s1':undefined,
                     submission_status: url.searchParams.get('homeworkId') === '1' ? 'submitted' : null,
                     effective_due_at: new Date(
                       Date.now() + [0, 1, -4, 1, -2][Number(url.searchParams.get('homeworkId'))] * 86400000,
@@ -271,6 +272,7 @@ if (process.env.WEEKLY_PANEL_CHROME)
     await page.click('#taskStateD');
     await page.selectOption('#taskType', 'exam');
     assert.equal(await page.inputValue('#taskRef'), '');
+    mode='feedback';await reload();assert.match(await page.innerText('#todos'),/去写反馈/);
     mode = 'empty';
     await reload();
     assert.match(await page.innerText('#todos'), /今天没有要处理的事/);
@@ -325,4 +327,17 @@ if(process.env.WEEKLY_PANEL_CHROME)test('过期只重载页面凭证并恢复读
  fail=false;await p.click('#panelRecovery button');await p.waitForSelector('#panelRecovery',{state:'detached'});
  await p.click('#btnRefresh');await p.waitForFunction(()=>reviewHeaders()['X-Tiku-Panel-Key'][0]==='5');
  assert.equal(writes,2);
+ await p.reload();
+ await p.click('#dailyOpen');await p.selectOption('#selClass','g');
+ await p.waitForFunction(()=>document.querySelector('#dpSubject').value==='数学');
+ await p.selectOption('#dpStudent','s');
+ assert.equal(await p.inputValue('#dpLevel'),'中等');
+ assert.match(await p.textContent('#dpMore'),/不用哪份卷子的题这里填的卷子，题目不会被选中/);
+ const expected=await p.evaluate(()=>{
+   const now=Date.now()+3*86400000;
+   Date.now=()=>now;
+   return new Date(now+32*3600000).toISOString().slice(0,10)+'T20:30';
+ });
+ await p.click('#dpSuggest');
+ assert.equal(await p.inputValue('#dpTime'),expected);
 });

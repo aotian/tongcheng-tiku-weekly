@@ -358,9 +358,15 @@ if (process.env.DAILY_PANEL_OUTPUT)
     await page.locator('.dpReview').click();
     await dialog.getByText('确认布置给这 1 名学生').waitFor();
     await snap('预览确认');
-    await dialog.getByText('家长小结', { exact: true }).click();
+    await dialog.getByText('练习反馈', { exact: true }).click();
     await page.waitForSelector('#daily .copy');
-    await snap('家长小结');
+    await snap('练习反馈');
+    assert.equal(await dialog.getByText('复制文字',{exact:true}).isDisabled(),true);
+    assert.equal(await dialog.locator('.dpEditor img').count(),0);
+    await dialog.getByText('确认文字',{exact:true}).click();
+    await page.waitForSelector('#daily button:enabled:text("复制文字")');
+    await page.fill('#daily .copy','重新编辑');
+    assert.ok(await dialog.getByText('复制文字',{exact:true}).isDisabled());
     assert.deepEqual(errors, []);
     assert.equal(m.writes.length, 0);
   });
@@ -741,4 +747,60 @@ test('核对后改分改标题再次检查，内部标记不外发',async t=>{
  const p=await preview({points:7,titleSuffix:'反比例函数（待核对）'});
  assert.equal(p.title,'每日练习 2 · 反比例函数');
  await confirm(p);assert.ok(m.saved.every(i=>i.score===7));
+});
+
+import {feedback, feedbackItem, checkCopy, draftFeedback, pageFeedback} from '../lib/daily-feedback.js';
+function exercise(states=[true,true,true,false,true],events=[]){
+  const items=states.map((right,i)=>({detail:feedbackItem(
+    {answers:{item:{q:right?'D':'A'}}},
+    {id:'item',question:{content:'模拟学员 求顶点',correct_option:'D',analysis:'用配方法'}},
+    {topic:'t',name:'二次函数的简单应用（待核对）'},
+    {right,score:right?5:0,max:5},i+1,['模拟学员'])}));
+  return feedback({id:'h',attemptId:'att',time:'2026-12-01',items},events);
+}
+const sampleDraft={methods:Array(5).fill('配方找出顶点'),idea:'将函数写为 $y=(x-2)^2+1$，读出顶点。',example:'求二次函数的顶点坐标。',observation:'第 4 题选 A，正确选项是 D。',next:'练习把二次函数化成顶点式。'};
+test('默认文字按实际评分；无同类题留空，关联只用此前同一知识点的错题',()=>{
+  const r=exercise();
+  assert.deepEqual([r.correct,r.score,r.total,r.number,r.rows[3].original,r.rows[3].answer],[4,20,25,'4','A','D']);
+  assert.equal(r.summary.split('。').filter(Boolean).length,3);
+  assert.doesNotMatch(JSON.stringify(r),/模拟学员|待核对|已掌握|进步/);
+  assert.deepEqual(r.rows[0].related,[]);
+  const related=exercise([true],[{time:'2026-11-01',items:[{topic:'t',number:'22(3)'},{topic:'other',number:'5'}]},{time:'2026-12-02',items:[{topic:'t',number:'6'}]}]);
+  assert.deepEqual(related.rows[0].related,['22(3)']);
+  assert.deepEqual(related.progress,['1']);
+  assert.match(related.summary,/这次全对/);
+});
+test('文字和图片只开放给面板；确认及版本校验；待批改禁用',async t=>{
+ const m=mock(t);
+ const {reports:[r]}=await run({action:'summary'});
+ assert.equal(r.correct,4);
+ const request={action:'feedbackText',homeworkId:r.id,revision:r.revision,text:r.summary};
+ await assert.rejects(run(request),/确认/);
+ await assert.rejects(dailyPractice(service,{...input,...request,confirm:true}),/面板/);
+ assert.equal((await run({...request,confirm:true})).text,r.summary);
+ await assert.rejects(run({...request,confirm:true,revision:'old'}),/变化/);
+ await assert.rejects(pageFeedback({}, {...request,action:'feedbackExport'},r),/确认/);
+ const pending=exercise([true,null]);
+ assert.match(pending.summary,/待批改/);
+ await assert.rejects(pageFeedback({},{action:'feedbackExport',confirm:true,revision:pending.revision},pending),/待批改/);
+ assert.equal(m.writes.length,0);
+});
+test('只向模型提供脱敏题目、解析与作答；禁止猜测、个人信息及无依据掌握',async()=>{
+ const r=exercise();
+ const adapter={listProviders:()=>[{id:'deepseek-account'}],prepareCall:async()=>({async *stream({system,messages}){
+  assert.match(system,/不猜错因/);
+  const s=messages[0].content[0].text;
+  assert.match(s,/用配方法/);assert.doesNotMatch(s,/模拟学员|attemptId|studentId|学校/);
+  yield {type:'text-delta',text:JSON.stringify(sampleDraft)};
+ }})};
+ assert.deepEqual(await draftFeedback(()=>adapter,r),sampleDraft);
+ for(const s of ['模拟学员','已掌握','这次粗心','账号123','xx@example.com','实验中学'])assert.throws(()=>checkCopy(s,['模拟学员']));
+});
+test('一页图五道含公式、全对代表题、超长拒绝',async()=>{
+ const render=(r,draft=sampleDraft)=>pageFeedback({},{action:'feedbackPreview',subject:'数学',revision:r.revision,draft},r);
+ for(const r of [exercise(),exercise(Array(5).fill(true))]){
+ const {inline}=await render(r);assert.match(inline,/^data:image\/png;base64,iVBOR/);
+ assert.equal(Buffer.from(inline.split(',')[1],'base64').readUInt32BE(16),2160);
+ }
+ await assert.rejects(render(exercise(),{...sampleDraft,idea:'请精简'.repeat(300)}),/一页放不下/);
 });
