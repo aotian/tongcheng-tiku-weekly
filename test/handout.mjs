@@ -646,7 +646,8 @@ for (const [label, sequence, message] of [
         prepareCall: async () => ({
           config: {},
           async *stream() {
-            const next = sequence[calls++];
+            const next =
+              calls++ === 0 ? { kind: 'other' } : sequence[calls - 2];
             if (next?.source === false)
               assert.deepEqual(
                 (await readdir(dir, { recursive: true })).filter(
@@ -666,7 +667,7 @@ for (const [label, sequence, message] of [
       ).execute({}, execFor([turn({ type: 'image', attachment: ref }, text)]));
       assert.equal(result.ok, false);
       assert.match(result.error, message);
-      assert.equal(calls, sequence.length);
+      assert.equal(calls, sequence.length + 1);
       assert.equal(result.files, undefined);
       assert.equal((await readdir(dir, { recursive: true })).length, 1);
     },
@@ -903,4 +904,89 @@ test('易错提醒给出正向核查依据，不沿用错误反例', () => {
     /合力为零/,
   );
   assert.match(teachingReminder('直角三角形', '相似比算错底数'), /对应顶点/);
+});
+
+import { derivePair } from '../lib/handout-derived.js';
+test('两次读图按原始条件计算，提价并列最优、达标全集、问序和边界', () => {
+  const input = {
+    kind: 'pricing',
+    stem: '进价3元，原价5元，销量18，每涨1元少卖2件，提价整数0≤x≤8。（1）利润函数（2）最优售价及利润（3）利润至少56元的售价',
+    tasks: ['profit', 'best', 'qualify'],
+    figures: 0,
+    facts: {
+      cost: 3,
+      price: 5,
+      sales: 18,
+      drop: 2,
+      lo: 0,
+      hi: 8,
+      threshold: 56,
+    },
+  };
+  const { first, second } = derivePair(input, structuredClone(input));
+  assert.equal(first.answers[1], '8元、9元，最大利润为60元');
+  assert.equal(first.answers[2], '7元、8元、9元、10元');
+  integerProof(first, second, input.stem);
+  assert.throws(() =>
+    derivePair(input, { ...input, facts: { ...input.facts, hi: 5 } }),
+  );
+  assert.throws(() =>
+    derivePair(input, { ...input, tasks: ['best', 'profit', 'qualify'] }),
+  );
+  const changed = { ...input, facts: { ...input.facts, threshold: 65 } };
+  assert.throws(() => derivePair(changed, changed));
+});
+test('围墙面积配方和判别式双解、重根与倒序任务', () => {
+  for (const area of [192, 200]) {
+    const raw = {
+      kind: 'wall',
+      stem:
+        '篱笆40米靠墙围矩形（1）面积函数和范围（2）面积为' +
+        area +
+        '时的边长（3）最大面积及边长',
+      tasks: ['domain', 'roots', 'peak'],
+      figures: 0,
+      facts: { length: 40, area },
+    };
+    const pair = derivePair(raw, structuredClone(raw));
+    assert.equal(pair.first.answers[1], area === 192 ? '8 m 或 12 m' : '10 m');
+    assert.match(pair.first.answers[2], /200 m/);
+  }
+});
+test('反比例函数两问逐项对应，拒绝漏问、重号和缺图', () => {
+  const raw = {
+    kind: 'inverse',
+    stem: '经过点P（1）求k（2）x=8时求y',
+    tasks: ['coefficient', 'value'],
+    figures: 1,
+    facts: { px: -3, py: 4, at: 8 },
+  };
+  const diagram = [0, 0, 10, 10];
+  assert.deepEqual(
+    derivePair(raw, structuredClone(raw), diagram).first.answers.slice(0, 2),
+    ['-12', '-3/2'],
+  );
+  for (const bad of [
+    { ...raw, tasks: ['coefficient'] },
+    { ...raw, stem: raw.stem.replace('（2）', '（1）') },
+    { ...raw, tasks: ['value', 'value'] },
+  ]) {
+    assert.throws(() => derivePair(bad, bad, diagram));
+  }
+  assert.throws(() => derivePair(raw, raw));
+});
+test('方程由系数与两次求值交叉验证，拒绝非线性及退化式', () => {
+  const solve = (equation) => {
+    const raw = {
+      kind: 'linear',
+      stem: '求解并检验 ' + equation,
+      tasks: ['solve'],
+      figures: 0,
+      facts: { equation },
+    };
+    return derivePair(raw, raw).first.answers[0];
+  };
+  assert.equal(solve('2(3x−1)=x+9'), '11/5');
+  assert.throws(() => solve('x*x=3'));
+  assert.throws(() => solve('2x=2x'));
 });
