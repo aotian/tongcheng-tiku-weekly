@@ -732,3 +732,29 @@ test('精确分式、同一单位和变量，不能混淆精度、缺项与错�
   );
   assert.equal(compareScalar('x=1或2', 'x=1或2'), null);
 });
+test('精确开方及数字平方必须得到最终数值，代回与平方证据不能替代', () => {
+  const run = (lhs, rhs, expected = rhs) =>
+    checkArithmetic([{ expected, equations: [{ lhs, rhs }] }]);
+  run('sqrt(5*20)', '10');
+  run('sqrt(9/16)', '0.75');
+  run('-3*5^2+1', '-74');
+  run('-2^2', '-4');
+  assert.throws(() => run('sqrt(5*20)', '-10'));
+  assert.throws(() => run('sqrt(2)', '1.414'));
+  assert.throws(() => run('sqrt(-1)', '1'));
+  assert.throws(() => run('5^20', '25'));
+  assert.throws(() => run('(5^2)^2', '625'));
+  assert.throws(() => run('5*20', '100', '10'), /最终数值/);
+  assert.throws(() => run('2*3+1', '7', '3'), /最终数值/);
+});
+test('应用题必须在对应步骤展示最终量，进入审校前避免只剩中间变量', () => {
+  const t = structuredClone(briefReply);
+  t.steps[0].conclusion = '代入得横坐标为2。';
+  const step = shortDocument(t).document.blocks.find((x) => x.type === 'step');
+  assert.match(step.blocks.at(-1).text, /答：\(2,0\)/);
+});
+import { validTransposition } from '../lib/handout-math.js';
+test('易错提醒自身也必须正确变号', () => {
+  assert.ok(validTransposition('−3 移项后变为 +3，2.5 移项后为 −2.5'));
+  assert.equal(validTransposition('−3 移项后变为 −3'), false);
+});
